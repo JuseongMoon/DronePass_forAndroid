@@ -10,7 +10,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ScienceFiction.DronePassAndroid.BuildConfig
 import com.ScienceFiction.DronePassAndroid.core.data.NotificationPreferenceKeys
-import com.ScienceFiction.DronePassAndroid.core.data.UserLocationKeys
 import com.ScienceFiction.DronePassAndroid.core.data.repository.DroneRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.KpIndexRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.ShapeRepository
@@ -22,7 +21,6 @@ import com.ScienceFiction.DronePassAndroid.core.data.storedSunriseAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.data.storedSunsetAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationReader
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationResult
-import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.weatherGridCoordinate
 import com.ScienceFiction.DronePassAndroid.core.location.LocationConsentRepository
 import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
 import com.ScienceFiction.DronePassAndroid.core.location.LocationRecipient
@@ -284,6 +282,7 @@ class SettingsViewModel @Inject constructor(
      * 없으면 기기 위치를 읽지 않고 마지막으로 본 지도 중심을 쓴다.
      */
     private suspend fun getSunAlarmLocationOrNull(): Pair<Double, Double>? {
+        val consentAt = locationConsentRepository.agreedAtNow(LocationPurpose.WEATHER_AND_SUN)
         // 이 위치로 날씨(일출·일몰 시각)를 받으므로 제공받는 자는 회사 서버 경유 WeatherKit 이다.
         val result = deviceLocationReader.read(
             LocationUsage(LocationUsagePurpose.SUNRISE_ALERT, LocationRecipient.WEATHERKIT_VIA_SERVER),
@@ -302,13 +301,16 @@ class SettingsViewModel @Inject constructor(
             }
         }
 
-        // 위치 캐시 갱신 (BootCompletedReceiver 가 재부팅 후 사용). 읽는 도중 철회됐다면 남기지 않는다.
-        if (resolved != null && locationConsentRepository.isAllowed(LocationPurpose.WEATHER_AND_SUN)) {
+        if (resolved != null) {
+            // 읽는 도중 철회했거나 철회한 뒤 다시 동의했으면 이 위치를 쓰지 않는다(날씨 쪽에서 새 기준으로 다시 예약한다).
+            if (consentAt == null ||
+                locationConsentRepository.agreedAtNow(LocationPurpose.WEATHER_AND_SUN) != consentAt
+            ) {
+                return null
+            }
+            // 위치 캐시 갱신 (BootCompletedReceiver 가 재부팅 후 사용). 저장할 때도 같은 동의인지 다시 확인한다.
             runCatching {
-                dataStore.edit { prefs ->
-                    prefs[UserLocationKeys.KEY_LAST_LATITUDE] = weatherGridCoordinate(resolved.first)
-                    prefs[UserLocationKeys.KEY_LAST_LONGITUDE] = weatherGridCoordinate(resolved.second)
-                }
+                locationConsentRepository.cacheSunAlarmLocation(resolved.first, resolved.second, consentAt)
             }.onFailure { Log.w(TAG, "위치 캐시 갱신 실패", it) }
         }
 

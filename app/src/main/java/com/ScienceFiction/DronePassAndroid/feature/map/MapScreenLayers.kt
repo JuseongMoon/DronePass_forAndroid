@@ -92,6 +92,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
+import com.ScienceFiction.DronePassAndroid.feature.weather.canUseDeviceBasis
+import com.ScienceFiction.DronePassAndroid.service.hasLocationPermission
 import com.naver.maps.map.MapView
 import com.ScienceFiction.DronePassAndroid.ui.component.DronePassModalBottomSheet
 
@@ -314,11 +317,17 @@ internal fun MapFloatingControls(
         }
     }
     // 카드의 해는 날씨 카드와 같은 기준 위치, 슬라이더의 일출·일몰 선은 지도 중심(iOS 와 같음)
-    val cardSunBasis = rememberUpdatedState(remember(weatherData) { weatherViewModel.weatherBasisCoordinate() })
+    // 동의와 권한은 계산할 때마다 확인한다. 철회하면 날씨를 새로 받지 못해도 바로 지도 중심으로 바뀐다(D-100)
+    val deviceSunBasis = weatherViewModel.deviceSunBasis.collectAsStateWithLifecycle()
+    val weatherConsentAt = weatherViewModel.weatherConsentAt.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current.applicationContext
     val timeMachineCardsState = remember {
         derivedStateOf {
             timeMachineSelection.value?.let { selection ->
-                val basis = cardSunBasis.value ?: mapCenter()
+                val basis = deviceSunBasis.value
+                    ?.takeIf { canUseDeviceBasis(it, weatherConsentAt.value, hasLocationPermission(appContext)) }
+                    ?.let { it.latitude to it.longitude }
+                    ?: mapCenter()
                 timeMachineCardValues(
                     selection,
                     timeMachineWeather.value,

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.ScienceFiction.DronePassAndroid.core.data.UserLocationKeys
+import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.weatherGridCoordinate
 import com.ScienceFiction.DronePassAndroid.core.legal.LOCATION_TERMS_VERSION
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,6 +45,32 @@ class LocationConsentRepository @Inject constructor(
 
     suspend fun isAllowed(purpose: LocationPurpose): Boolean =
         isLocationPurposeAllowed(storedLocationConsent(dataStore.data.first()), purpose, currentVersion)
+
+    /** 허용된 목적의 동의 시각(없으면 null). 다시 동의해도 값이 바뀐다. */
+    fun agreedAt(purpose: LocationPurpose): Flow<Long?> = state
+        .map { locationPurposeAgreedAt(it, purpose, currentVersion) }
+        .distinctUntilChanged()
+
+    suspend fun agreedAtNow(purpose: LocationPurpose): Long? =
+        locationPurposeAgreedAt(storedLocationConsent(dataStore.data.first()), purpose, currentVersion)
+
+    /**
+     * 앱이 닫혀 있을 때 일출·일몰 알림 시각을 다시 계산할 기기 위치를 0.01°로 반올림해 둔다(사양 v2 F).
+     * 위치를 읽기 전의 동의([consentAtMillis])가 같은 편집 안에서도 그대로일 때만 남긴다.
+     * 그사이 철회했거나 철회한 뒤 다시 동의했으면 남기지 않는다.
+     */
+    suspend fun cacheSunAlarmLocation(latitude: Double, longitude: Double, consentAtMillis: Long) {
+        dataStore.edit { preferences ->
+            val current = locationPurposeAgreedAt(
+                storedLocationConsent(preferences),
+                LocationPurpose.WEATHER_AND_SUN,
+                currentVersion,
+            )
+            if (current != consentAtMillis) return@edit
+            preferences[UserLocationKeys.KEY_LAST_LATITUDE] = weatherGridCoordinate(latitude)
+            preferences[UserLocationKeys.KEY_LAST_LONGITUDE] = weatherGridCoordinate(longitude)
+        }
+    }
 
     suspend fun needsPromptNow(): Boolean =
         locationConsentNeedsPrompt(storedLocationConsent(dataStore.data.first()), currentVersion)

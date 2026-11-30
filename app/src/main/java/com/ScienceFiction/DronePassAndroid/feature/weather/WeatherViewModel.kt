@@ -9,13 +9,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.ScienceFiction.DronePassAndroid.core.data.UserLocationKeys
 import com.ScienceFiction.DronePassAndroid.core.data.repository.TimeMachineWeather
 import com.ScienceFiction.DronePassAndroid.core.data.repository.WeatherRepository
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocation
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationReader
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationResult
-import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.weatherGridCoordinate
 import com.ScienceFiction.DronePassAndroid.core.location.LocationConsentRepository
 import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
 import com.ScienceFiction.DronePassAndroid.core.location.LocationRecipient
@@ -127,6 +125,21 @@ class WeatherViewModel @Inject constructor(
     private val _locationBasis = MutableStateFlow<WeatherLocationBasis?>(null)
     val locationBasis: StateFlow<WeatherLocationBasis?> = _locationBasis.asStateFlow()
 
+    private val deviceSunBasisHolder = DeviceSunBasisHolder {
+        locationConsentRepository.agreedAtNow(LocationPurpose.WEATHER_AND_SUN)
+    }
+
+    /** 마지막으로 성공한 기기 위치 요청의 좌표. 카드는 쓸 때마다 [canUseDeviceBasis] 를 확인한다. */
+    internal val deviceSunBasis: StateFlow<DeviceSunBasis?> = deviceSunBasisHolder.basis
+
+    private val _weatherConsentAt = MutableStateFlow<Long?>(null)
+
+    /** 지금 날씨·일출/일몰 목적에 동의한 시각. 동의가 없으면 null. */
+    internal val weatherConsentAt: StateFlow<Long?> = _weatherConsentAt.asStateFlow()
+
+    /** 좌표를 지운 뒤 날씨를 다시 받기 전인지. 그동안은 타임머신 예보 때문에 위치를 읽지 않는다. */
+    private var awaitsWeatherAfterClear = false
+
     private val _refreshCompleted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val refreshCompleted: SharedFlow<Unit> = _refreshCompleted
 
@@ -147,9 +160,18 @@ class WeatherViewModel @Inject constructor(
     init {
         // 초기 1회 로드만 init 에서. 자동 갱신은 화면이 START 될 때만 시작.
         refreshWeather(showRefreshMessage = false)
-        // 위치 동의·철회 즉시 기준 위치를 바꿔 다시 불러온다(철회하면 기기 위치 사용을 바로 멈춘다).
+        // 동의가 바뀌면 남은 기기 위치를 바로 지운다. 아래 날씨 요청이 끝나기를 기다리지 않게 따로 받는다.
         viewModelScope.launchCatchingStorageErrors {
-            locationConsentRepository.allowed(LocationPurpose.WEATHER_AND_SUN).drop(1).collect {
+            var previous: Long? = null
+            locationConsentRepository.agreedAt(LocationPurpose.WEATHER_AND_SUN).collect { consentAt ->
+                if (previous != null && previous != consentAt) clearDeviceCoordinates()
+                previous = consentAt
+                _weatherConsentAt.value = consentAt
+            }
+        }
+        // 위치 동의·철회 즉시 기준 위치를 바꿔 다시 불러온다. 철회한 뒤 바로 다시 동의해도 시각이 달라 놓치지 않는다.
+        viewModelScope.launchCatchingStorageErrors {
+            locationConsentRepository.agreedAt(LocationPurpose.WEATHER_AND_SUN).drop(1).collect {
                 weatherRepository.invalidateCache()
                 fetchCurrentLocationAndWeather()
             }
@@ -230,8 +252,12 @@ class WeatherViewModel @Inject constructor(
         autoRefreshJob = null
     }
 
-    /** 마지막 날씨 요청의 기준 위치(타임머신 카드의 해 계산에 쓴다, 기기 안에서만). 아직 없으면 null. */
-    fun weatherBasisCoordinate(): Pair<Double, Double>? = weatherRepository.lastRequestedCoordinate()
+    /** 남은 기기 좌표를 모두 지운다. 타임머신 예보는 비우지 않는다(D-94). */
+    private fun clearDeviceCoordinates() {
+        deviceSunBasisHolder.clear()
+        weatherRepository.clearRequestedCoordinate()
+        awaitsWeatherAfterClear = true
+    }
 
     /**
      * 타임머신을 쓰는 동안 시간별 예보를 준비한다(D-59·D-84). 같은 격자에서 1시간 안이면 위치를 읽지 않는다.
@@ -242,13 +268,18 @@ class WeatherViewModel @Inject constructor(
     fun ensureTimeMachineWeather() {
         if (timeMachineJob?.isActive == true) return
         val last = weatherRepository.lastRequestedCoordinate()
-        if (last != null && !weatherRepository.needsTimeMachineWeather(last.first, last.second, System.currentTimeMillis())) {
-            return
+        val shouldPrepare = shouldPrepareTimeMachineWeather(last, awaitsWeatherAfterClear) { latitude, longitude ->
+            weatherRepository.needsTimeMachineWeather(latitude, longitude, System.currentTimeMillis())
         }
+        if (!shouldPrepare) return
         timeMachineJob = viewModelScope.launchCatchingStorageErrors {
+            val consentAt = deviceSunBasisHolder.consentBeforeRead()
             val result = deviceLocationReader.read(
                 LocationUsage(LocationUsagePurpose.WEATHER, LocationRecipient.WEATHERKIT_VIA_SERVER),
             )
+            if (result is DeviceLocationResult.Available && !deviceSunBasisHolder.isCurrent(consentAt)) {
+                return@launchCatchingStorageErrors
+            }
             val coordinate = when (resolveWeatherLocationSource(result)) {
                 WeatherLocationSource.DEVICE ->
                     (result as DeviceLocationResult.Available).location.let { it.latitude to it.longitude }
@@ -267,16 +298,25 @@ class WeatherViewModel @Inject constructor(
         _isLoading.value = true
         _error.value = null
 
+        // 위치를 읽는 동안이나 날씨를 받는 동안 동의가 바뀌면 그 위치를 쓰지 않는다(동의 변경을 받는 쪽에서 다시 요청한다).
+        val consentAt = deviceSunBasisHolder.consentBeforeRead()
         // 일출·일몰 시각도 같은 날씨 응답(회사 서버 경유 WeatherKit)에서 온다.
         val result = deviceLocationReader.read(
             LocationUsage(LocationUsagePurpose.WEATHER, LocationRecipient.WEATHERKIT_VIA_SERVER),
             LocationUsage(LocationUsagePurpose.SUNRISE_SUNSET, LocationRecipient.WEATHERKIT_VIA_SERVER),
         )
         when (resolveWeatherLocationSource(result)) {
-            WeatherLocationSource.DEVICE -> fetchWeatherForUserLocation(
-                location = (result as DeviceLocationResult.Available).location,
-                categoryOverride = categoryOverride,
-            )
+            WeatherLocationSource.DEVICE -> {
+                if (consentAt == null || !deviceSunBasisHolder.isCurrent(consentAt)) {
+                    _isLoading.value = false
+                    return
+                }
+                fetchWeatherForUserLocation(
+                    location = (result as DeviceLocationResult.Available).location,
+                    consentAt = consentAt,
+                    categoryOverride = categoryOverride,
+                )
+            }
             WeatherLocationSource.MAP_CENTER -> fetchWeatherForMapCenter(categoryOverride)
             WeatherLocationSource.UNAVAILABLE -> failWeatherLocation(WeatherError.LocationUnavailable)
         }
@@ -284,6 +324,7 @@ class WeatherViewModel @Inject constructor(
 
     private suspend fun fetchWeatherForUserLocation(
         location: DeviceLocation,
+        consentAt: Long,
         categoryOverride: DroneCategory? = null,
     ) {
         _locationBasis.value = WeatherLocationBasis.DEVICE
@@ -292,19 +333,21 @@ class WeatherViewModel @Inject constructor(
             latitude = location.latitude,
             longitude = location.longitude,
             category = categoryOverride ?: selectedCategory.value,
-            isUserLocationBacked = true,
+            deviceConsentAt = consentAt,
         )
     }
 
     private suspend fun fetchWeatherForMapCenter(categoryOverride: DroneCategory? = null) {
         _locationBasis.value = WeatherLocationBasis.MAP_CENTER
         clearLocationAccuracy()
+        // 동의나 OS 권한이 없어 지도 중심을 쓴다. 남은 기기 위치가 있으면 지운다.
+        if (deviceSunBasis.value != null) clearDeviceCoordinates()
         val center = mapCenterStore.weatherBasisCenter()
         fetchWeatherInternal(
             latitude = center.latitude,
             longitude = center.longitude,
             category = categoryOverride ?: selectedCategory.value,
-            isUserLocationBacked = false,
+            deviceConsentAt = null,
         )
     }
 
@@ -328,26 +371,34 @@ class WeatherViewModel @Inject constructor(
     /**
      * 날씨 API 호출.
      * 일출·일몰 알림은 날씨를 받은 같은 기준 위치(기기 위치 또는 지도 중심)로 다시 예약한다.
-     * 기기 위치 캐시는 동의 상태에서 기기 위치로 받았을 때만 남긴다.
+     * [deviceConsentAt] 은 기기 위치로 보낸 요청일 때만 있고, 위치를 읽기 전의 동의 시각이다.
+     * 받는 동안 동의가 바뀌었으면(철회한 뒤 다시 동의한 경우 포함) 응답과 위치를 모두 버린다.
      */
     private suspend fun fetchWeatherInternal(
         latitude: Double,
         longitude: Double,
         category: DroneCategory,
-        isUserLocationBacked: Boolean,
+        deviceConsentAt: Long?,
     ) {
         weatherRepository.fetchWeather(latitude, longitude, category)
             .onSuccess { data ->
+                if (deviceConsentAt != null && !deviceSunBasisHolder.save(latitude, longitude, deviceConsentAt)) {
+                    _isLoading.value = false
+                    return
+                }
+                awaitsWeatherAfterClear = false
                 _weatherData.value = data
                 _error.value = null
                 // 중계 서버가 Apple 응답을 받은 시각. 만료 캐시(stale)를 받으면 그 시각이 그대로 보인다.
                 _lastUpdateTime.value = data.fetchedAtMillis ?: System.currentTimeMillis()
-                if (isUserLocationBacked) {
-                    runCatching { cacheSunAlarmLocation(latitude, longitude) }
+                if (deviceConsentAt != null) {
+                    runCatching {
+                        locationConsentRepository.cacheSunAlarmLocation(latitude, longitude, deviceConsentAt)
+                    }
                 }
                 runCatching {
                     val scheduled = notificationScheduleRestorer.rescheduleSunAlarmsForWeatherData(data)
-                    if (scheduled && isUserLocationBacked) {
+                    if (scheduled && deviceConsentAt != null) {
                         // 이미 받은 날씨로 예약만 한다(위치를 새로 보내지 않는다).
                         locationConsentRepository.recordUsage(
                             LocationUsage(LocationUsagePurpose.SUNRISE_ALERT, LocationRecipient.NONE),
@@ -359,16 +410,6 @@ class WeatherViewModel @Inject constructor(
                 _error.value = resolveWeatherLoadError(cause)
             }
         _isLoading.value = false
-    }
-
-    private suspend fun cacheSunAlarmLocation(latitude: Double, longitude: Double) {
-        // 읽는 도중 철회됐다면 캐시를 다시 남기지 않는다.
-        if (!locationConsentRepository.isAllowed(LocationPurpose.WEATHER_AND_SUN)) return
-        // 앱이 닫혀 있을 때 알림 시각을 다시 계산하는 데만 쓰므로 0.01°로 반올림해 둔다(사양 v2 F).
-        dataStore.edit { preferences ->
-            preferences[UserLocationKeys.KEY_LAST_LATITUDE] = weatherGridCoordinate(latitude)
-            preferences[UserLocationKeys.KEY_LAST_LONGITUDE] = weatherGridCoordinate(longitude)
-        }
     }
 }
 

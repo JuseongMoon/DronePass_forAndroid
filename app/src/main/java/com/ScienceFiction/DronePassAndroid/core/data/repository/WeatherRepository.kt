@@ -79,6 +79,10 @@ class WeatherRepository @Inject constructor(
     @Volatile private var lastCategory: DroneCategory = DroneCategory.IosDefault
     @Volatile private var lastFetchedAtElapsed: Long = 0L
 
+    private val coordinateLock = Any()
+    /** [clearRequestedCoordinate] 를 부를 때마다 바뀐다. 그 전에 시작한 요청은 좌표를 다시 남기지 않는다. */
+    @Volatile private var coordinateGeneration = 0
+
     private val timeMachineMutex = Mutex()
     private val _timeMachineWeather = MutableStateFlow<TimeMachineWeather?>(null)
     /** 타임머신 시간별 예보(없으면 null — 카드 날씨 칸은 '–'). */
@@ -90,6 +94,8 @@ class WeatherRepository @Inject constructor(
         longitude: Double,
         category: DroneCategory = DroneCategory.IosDefault,
         nowMillis: () -> Long = System::currentTimeMillis,
+        // 앞선 요청을 기다리는 동안 좌표를 지웠어도 알 수 있게 잠그기 전에 읽는다
+        generation: Int = coordinateGeneration,
     ): Result<WeatherData> = requestMutex.withLock {
         val now = nowMillis()
         if (isDuplicateRequest(latitude, longitude, category, now)) {
@@ -107,11 +113,14 @@ class WeatherRepository @Inject constructor(
                 smoothCurrentCri = { cri -> currentCriSmoother.smooth(cri, now) },
             )
         }.onSuccess { data ->
-            lastResult = data
-            lastLatitude = latitude
-            lastLongitude = longitude
-            lastCategory = category
-            lastFetchedAtElapsed = now
+            synchronized(coordinateLock) {
+                if (generation != coordinateGeneration) return@onSuccess
+                lastResult = data
+                lastLatitude = latitude
+                lastLongitude = longitude
+                lastCategory = category
+                lastFetchedAtElapsed = now
+            }
         }
     }
 
@@ -126,7 +135,7 @@ class WeatherRepository @Inject constructor(
         abs(longitude - lastLongitude) < WEATHERKIT_GRID_DEGREES &&
         nowMillis - lastFetchedAtElapsed in 0 until DUPLICATE_REQUEST_WINDOW_MS
 
-    /** 마지막 날씨 요청 좌표(카드 기준 위치). 타임머신 예보의 격자가 바뀌었는지만 본다. 없으면 null. */
+    /** 마지막 날씨 요청 좌표. 타임머신 예보의 격자가 바뀌었는지만 본다(카드의 해 계산에는 쓰지 않는다). 없으면 null. */
     fun lastRequestedCoordinate(): Pair<Double, Double>? =
         if (lastResult != null && lastLatitude.isFinite() && lastLongitude.isFinite()) lastLatitude to lastLongitude else null
 
@@ -162,6 +171,16 @@ class WeatherRepository @Inject constructor(
                 hours = hours,
             ).also { _timeMachineWeather.value = it }
         }
+    }
+
+    /**
+     * 남은 요청 좌표를 지운다(위치 동의 철회·변경, 권한 끔). 이미 시작한 요청은 카드용이든 알림용이든
+     * 늦게 끝나도 좌표를 다시 남기지 않는다. 타임머신 예보는 그대로 둔다(D-94).
+     */
+    fun clearRequestedCoordinate() = synchronized(coordinateLock) {
+        coordinateGeneration += 1
+        lastLatitude = Double.NaN
+        lastLongitude = Double.NaN
     }
 
     /** 수동 새로고침·카테고리 변경: 중복 요청 창을 비워 서버에 다시 묻는다. */

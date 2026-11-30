@@ -93,11 +93,12 @@ class WeatherCallableAuthContractTest {
 
     @Test
     fun `cached sun alarm locations are rounded to the weather grid`() {
-        for (path in listOf("feature/weather/WeatherViewModel.kt", "feature/settings/SettingsViewModel.kt")) {
-            val writes = Regex("KEY_LAST_(LATITUDE|LONGITUDE)] = ([^\\n]+)").findAll(File("$root/$path").readText())
-                .map { it.groupValues[2] }.toList()
-            assertTrue(path, writes.isNotEmpty())
-            assertTrue("$path: $writes", writes.all { it.startsWith("weatherGridCoordinate(") })
-        }
+        // 저장하는 곳은 동의를 함께 확인하는 LocationConsentRepository 하나뿐이다
+        val writes = File(root).walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+            Regex("KEY_LAST_(LATITUDE|LONGITUDE)] = ([^\\n]+)").findAll(file.readText())
+                .map { file.name to it.groupValues[2] }
+        }.toList()
+        assertEquals(writes.toString(), listOf("LocationConsentRepository.kt", "LocationConsentRepository.kt"), writes.map { it.first })
+        assertTrue(writes.toString(), writes.all { it.second.startsWith("weatherGridCoordinate(") })
     }
 }

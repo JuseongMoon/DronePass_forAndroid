@@ -13,6 +13,9 @@ import com.ScienceFiction.DronePassAndroid.core.util.DroneCategory
 import com.ScienceFiction.DronePassAndroid.domain.model.WeatherCondition
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -284,12 +287,54 @@ class WeatherRepositoryTest {
         assertEquals(37.60, repository.timeMachineWeather.value!!.gridLatitude, 0.0)
     }
 
+    @Test
+    fun `clearing the coordinate keeps the time machine forecast`() = runBlocking {
+        val dataSource = FakeDataSource(WeatherKitResponse(currentWeather = current()))
+        val repository = WeatherRepository(dataSource)
+        repository.fetchWeather(51.5, -0.1).getOrThrow()
+        repository.fetchTimeMachineWeather(51.5, -0.1).getOrThrow()
+        val forecast = repository.timeMachineWeather.value
+        assertEquals(51.5 to -0.1, repository.lastRequestedCoordinate())
+
+        repository.clearRequestedCoordinate()
+
+        assertNull(repository.lastRequestedCoordinate())
+        assertTrue(forecast != null && repository.timeMachineWeather.value === forecast)
+        assertEquals(1, dataSource.timeMachineCalls)
+    }
+
+    @Test
+    fun `requests started before clearing never bring the coordinate back`() = runBlocking {
+        // 카드와 일출·일몰 알림은 같은 fetchWeather 를 쓴다. 두 번째 요청은 첫 번째를 기다리는 중이다.
+        val dataSource = FakeDataSource(WeatherKitResponse(currentWeather = current()))
+        val gate = CompletableDeferred<Unit>()
+        dataSource.gate = gate
+        val repository = WeatherRepository(dataSource)
+        val running = async(start = CoroutineStart.UNDISPATCHED) { repository.fetchWeather(51.5, -0.1) }
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { repository.fetchWeather(48.8, 2.3) }
+        assertEquals(1, dataSource.calls)
+
+        repository.clearRequestedCoordinate()
+        gate.complete(Unit)
+
+        assertTrue(running.await().isSuccess)
+        assertTrue(queued.await().isSuccess)
+        assertEquals(2, dataSource.calls)
+        assertNull(repository.lastRequestedCoordinate())
+
+        // 지운 뒤에 시작한 요청은 남긴다
+        repository.fetchWeather(37.5, 127.0).getOrThrow()
+        assertEquals(37.5 to 127.0, repository.lastRequestedCoordinate())
+    }
+
     private class FakeDataSource(var response: WeatherKitResponse) : WeatherKitDataSource {
         var calls = 0
         var timeMachineCalls = 0
         var failTimeMachine = false
+        var gate: CompletableDeferred<Unit>? = null
         override suspend fun fetch(latitude: Double, longitude: Double, timezone: String): WeatherKitResponse {
             calls += 1
+            gate?.await()
             return response
         }
 

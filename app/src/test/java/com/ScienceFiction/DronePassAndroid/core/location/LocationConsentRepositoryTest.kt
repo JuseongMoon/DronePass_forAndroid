@@ -50,6 +50,39 @@ class LocationConsentRepositoryTest {
         }
     }
 
+    @Test
+    fun `agreeing again after withdrawal is a different consent`() = runBlocking {
+        val repository = LocationConsentRepository(newDataStore())
+        assertNull(repository.agreedAtNow(p2))
+        repository.submitConsent(setOf(p2), ageConfirmed = true, nowMillis = now)
+        assertEquals(now, repository.agreedAtNow(p2))
+        assertEquals(now, repository.agreedAt(p2).first())
+        assertNull(repository.agreedAtNow(p1))
+        repository.withdraw(p2, nowMillis = now + 1)
+        assertNull(repository.agreedAtNow(p2))
+        repository.submitConsent(setOf(p2), ageConfirmed = true, nowMillis = now + 2)
+        assertEquals(now + 2, repository.agreedAt(p2).first())
+    }
+
+    @Test
+    fun `sun alarm location is cached only under the consent it was read with`() = runBlocking {
+        val dataStore = newDataStore()
+        val repository = LocationConsentRepository(dataStore)
+        repository.submitConsent(setOf(p2), ageConfirmed = true, nowMillis = now)
+        repository.cacheSunAlarmLocation(37.5665, 126.978, consentAtMillis = now)
+        assertEquals(37.57, dataStore.data.first()[UserLocationKeys.KEY_LAST_LATITUDE]!!, 0.0)
+        assertEquals(126.98, dataStore.data.first()[UserLocationKeys.KEY_LAST_LONGITUDE]!!, 0.0)
+
+        // 철회 전에 읽은 위치는 철회 뒤에도, 다시 동의한 뒤에도 남기지 않는다
+        repository.withdraw(p2, nowMillis = now + 1)
+        repository.cacheSunAlarmLocation(51.5, -0.1, consentAtMillis = now)
+        assertNull(dataStore.data.first()[UserLocationKeys.KEY_LAST_LATITUDE])
+        repository.submitConsent(setOf(p2), ageConfirmed = true, nowMillis = now + 2)
+        repository.cacheSunAlarmLocation(51.5, -0.1, consentAtMillis = now)
+        assertNull(dataStore.data.first()[UserLocationKeys.KEY_LAST_LATITUDE])
+        assertNull(dataStore.data.first()[UserLocationKeys.KEY_LAST_LONGITUDE])
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `agreeing without the age confirmation is rejected`() = runBlocking {
         LocationConsentRepository(newDataStore()).submitConsent(setOf(p1), ageConfirmed = false, nowMillis = now)
