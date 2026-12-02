@@ -317,6 +317,7 @@ fun MapScreen(
     LaunchedEffect(shapeFocusOffsetXPx, shapeFocusOffsetYPx) {
         viewModel.cameraEvent.collectLatest { event ->
             naverMap?.let { map ->
+                cameraFollow.beforeContentMove()
                 when (event) {
                     is CameraEvent.MoveTo -> {
                         val cameraUpdate = CameraUpdate.scrollAndZoomTo(
@@ -468,6 +469,7 @@ fun MapScreen(
                             viewModel.onMapCenterSettled(
                                 center = Coordinate.fromLatLng(map.cameraPosition.target),
                                 followsDeviceLocation = cameraFollow.followsDeviceLocation,
+                                movedFromAppStart = cameraFollow.movedFromAppStart,
                             )
                             // iOS removeOverlaysOutsideViewport(buffer=0.2) 매핑:
                             // viewport 밖 폴리곤 가시성만 토글해 그리기 비용을 줄인다.
@@ -723,7 +725,20 @@ internal class CameraDeviceLocationFollow(
 ) {
     @Volatile var followsDeviceLocation: Boolean = false
         private set
+
+    /**
+     * 이 지도에서 손동작이나 도형 이동으로 앱이 정한 시작 위치를 벗어났는지. 시작 위치로 옮기는 이동과 지도 여백
+     * 변경(`REASON_CONTENT_PADDING`)만으로는 바뀌지 않는다. 벗어나기 전의 중심은 화면에만 쓰고 저장하지 않는다.
+     * 앱 이동(`REASON_DEVELOPER`)은 알림이 늦게 올 수 있어 이유만으로 판단하지 않고, 도형으로 옮길 때 [beforeContentMove] 로 표시한다.
+     */
+    @Volatile var movedFromAppStart: Boolean = false
+        private set
     private var pendingDeviceLocationMove = false
+
+    /** 도형 등 이용자 콘텐츠의 위치로 카메라를 옮기기 직전에 부른다. */
+    fun beforeContentMove() {
+        movedFromAppStart = true
+    }
 
     fun beforeMoveToDeviceLocation() {
         onDeviceLocationCamera()
@@ -741,7 +756,10 @@ internal class CameraDeviceLocationFollow(
                 followsDeviceLocation = pendingDeviceLocationMove
                 pendingDeviceLocationMove = false
             }
-            CameraUpdate.REASON_GESTURE -> followsDeviceLocation = false
+            CameraUpdate.REASON_GESTURE -> {
+                followsDeviceLocation = false
+                movedFromAppStart = true
+            }
             // 확대·축소 버튼, 콘텐츠 패딩 변경은 중심을 바꾸지 않는다.
             else -> Unit
         }

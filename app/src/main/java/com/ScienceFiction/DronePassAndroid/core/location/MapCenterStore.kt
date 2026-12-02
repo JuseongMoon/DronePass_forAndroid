@@ -103,8 +103,11 @@ class MapCenterStore @Inject constructor(
     /** 날씨 요청을 보내기 직전에 지도 중심을 써도 되는지. */
     suspend fun isUsable(): Boolean = usablePreferences() != null
 
-    /** 지도 카메라가 멈출 때 호출한다. [followsDeviceLocation] 이면 기록하지 않는다. */
-    suspend fun onMapCenterChanged(center: Coordinate, followsDeviceLocation: Boolean) {
+    /**
+     * 지도 카메라가 멈출 때 호출한다. [followsDeviceLocation] 이면 기록하지 않는다.
+     * [movedFromAppStart] 가 false 면(앱이 정한 시작 위치에서 이용자가 아직 옮기지 않았으면) 화면에만 쓰고 저장하지 않는다.
+     */
+    suspend fun onMapCenterChanged(center: Coordinate, followsDeviceLocation: Boolean, movedFromAppStart: Boolean = true) {
         if (followsDeviceLocation) return
         usablePreferences() ?: return
         liveCenter = center
@@ -112,8 +115,8 @@ class MapCenterStore @Inject constructor(
             liveCenter = null
             return
         }
-        // 앱이 정한 시작 위치는 화면에만 쓴다.
-        if (isAppStartCenter(center)) return
+        // 앱이 정한 시작 위치는 화면에만 쓴다. 지도 여백이 바뀌면 중심이 조금 밀리므로 값 비교만으로는 부족하다.
+        if (!movedFromAppStart || isAppStartCenter(center)) return
         try {
             dataStore.edit { preferences ->
                 if (block.isBlocked || isCurrentLocationPurposeAllowed(preferences)) {

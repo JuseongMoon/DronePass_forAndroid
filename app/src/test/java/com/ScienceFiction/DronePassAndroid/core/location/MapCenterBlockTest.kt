@@ -219,6 +219,42 @@ class MapCenterBlockTest {
     }
 
     @Test
+    fun `the start position shifted by the map padding is not stored until the user moves the map`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val process = Process(dataStore)
+        val shiftedStart = Coordinate(MapFallbackCenter.latitude - 0.003, MapFallbackCenter.longitude)
+
+        process.store.onMapCenterChanged(shiftedStart, followsDeviceLocation = false, movedFromAppStart = false)
+        assertEquals(shiftedStart, process.store.weatherBasisCenter())
+        assertNull(process.store.alarmBasisCenter())
+
+        process.store.onMapCenterChanged(chosen, followsDeviceLocation = false, movedFromAppStart = true)
+        assertEquals(chosen, process.store.alarmBasisCenter())
+    }
+
+    @Test
+    fun `only a gesture or a content move leaves the app start position`() {
+        val follow = CameraDeviceLocationFollow()
+        assertFalse(follow.movedFromAppStart)
+
+        // 시작 위치로 옮기는 앱 이동, 지도 여백, 확대·축소 버튼, 기기 위치 이동은 시작 위치를 벗어난 것이 아니다.
+        follow.onCameraChange(CameraUpdate.REASON_DEVELOPER)
+        follow.onCameraChange(CameraUpdate.REASON_CONTENT_PADDING)
+        follow.onCameraChange(CameraUpdate.REASON_CONTROL)
+        follow.beforeMoveToDeviceLocation()
+        follow.onCameraChange(CameraUpdate.REASON_DEVELOPER)
+        assertFalse(follow.movedFromAppStart)
+
+        // 도형 포커스처럼 이용자 콘텐츠로 옮긴 이동
+        follow.beforeContentMove()
+        assertTrue(follow.movedFromAppStart)
+
+        val gesture = CameraDeviceLocationFollow()
+        gesture.onCameraChange(CameraUpdate.REASON_GESTURE)
+        assertTrue(gesture.movedFromAppStart)
+    }
+
+    @Test
     fun `the first map position is Gwanghwamun and the shape fallback is unchanged`() {
         assertEquals(MapDefaultSeoulLatitude, MapFallbackCenter.latitude, 0.0)
         assertEquals(MapDefaultSeoulLongitude, MapFallbackCenter.longitude, 0.0)
