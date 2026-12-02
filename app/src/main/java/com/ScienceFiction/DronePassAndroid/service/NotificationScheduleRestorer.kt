@@ -216,6 +216,14 @@ class NotificationScheduleRestorer @Inject constructor(
         sunAlarmMutex.withLock { notificationScheduler.cancelSunsetAlarms() }
     }
 
+    /** [reconcileSunAlarms] 를 화면과 관계없이 끝까지 실행한다(철회 직후 등). */
+    fun reconcileSunAlarmsAsync() {
+        scope.launch {
+            runCatching { reconcileSunAlarms() }
+                .onFailure { Log.e(TAG, "일출·일몰 예약 정리 실패", it) }
+        }
+    }
+
     /** 저장된 시각의 종류와 지금 기준이 다르면 일출·일몰 예약과 시각을 정리한다. */
     internal suspend fun reconcileSunAlarms(): SunAlarmBasisResolution = sunAlarmMutex.withLock {
         resolveSunAlarmBasis().also(::reconcileLocked)

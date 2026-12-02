@@ -8,6 +8,7 @@ import com.ScienceFiction.DronePassAndroid.core.location.LocationConsentReposito
 import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsageRecord
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsageUploader
+import com.ScienceFiction.DronePassAndroid.service.NotificationScheduleRestorer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +23,7 @@ import javax.inject.Inject
 class LocationConsentSettingsViewModel @Inject constructor(
     private val consentRepository: LocationConsentRepository,
     private val usageUploader: LocationUsageUploader,
+    private val notificationScheduleRestorer: NotificationScheduleRestorer,
 ) : ViewModel() {
 
     val currentLocationAllowed: StateFlow<Boolean> = consentRepository.allowed(LocationPurpose.CURRENT_LOCATION)
@@ -45,6 +47,8 @@ class LocationConsentSettingsViewModel @Inject constructor(
     fun withdraw(purpose: LocationPurpose) {
         viewModelScope.launchCatchingStorageErrors {
             consentRepository.withdraw(purpose)
+            // 알림 기준이 바뀌었으면 일출·일몰 예약과 저장된 시각을 바로 정리한다(새 날씨를 기다리지 않음).
+            notificationScheduleRestorer.reconcileSunAlarmsAsync()
             usageUploader.syncAsync()
         }
     }

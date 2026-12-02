@@ -297,6 +297,12 @@ class WeatherViewModel @Inject constructor(
         _lastUpdateTime.value = null
         _locationBasis.value = null
         clearLocationAccuracy()
+        // 알림도 새 응답을 기다리지 않고 정리한다(오프라인이면 이전 기준의 예약이 남지 않게).
+        if (kind != WeatherBasisKind.UNKNOWN) {
+            viewModelScope.launchCatchingStorageErrors {
+                notificationScheduleRestorer.reconcileSunAlarms()
+            }
+        }
     }
 
     private suspend fun fetchWeatherForUserLocation(
