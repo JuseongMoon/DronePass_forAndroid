@@ -140,7 +140,7 @@ fun MapScreen(
     var cameraIdleListener by remember { mutableStateOf<NaverMap.OnCameraIdleListener?>(null) }
     var cameraChangeListener by remember { mutableStateOf<NaverMap.OnCameraChangeListener?>(null) }
     // 카메라가 기기 위치를 따라가 멈춘 상태인지. 그런 지도 중심은 기기 위치와 같아 날씨 기준으로 기록하지 않는다.
-    val cameraFollow = remember { CameraDeviceLocationFollow() }
+    val cameraFollow = remember { CameraDeviceLocationFollow(onDeviceLocationCamera = viewModel::blockMapCenterForDeviceLocation) }
     var mapLongClickListener by remember { mutableStateOf<NaverMap.OnMapLongClickListener?>(null) }
 
     // 위치 권한
@@ -283,7 +283,7 @@ fun MapScreen(
         wasLocationPermissionGranted = locationPermissionGranted
     }
 
-    // 위치 동의가 없으면 첫 위치는 마지막으로 본 지도 위치, 없으면 서울시청이다(앱을 연 뒤 1회).
+    // 위치 동의가 없으면 첫 위치는 마지막으로 본 지도 위치, 없으면 광화문이다(앱을 연 뒤 1회).
     var initialCameraResolved by remember { mutableStateOf(false) }
     LaunchedEffect(mapReady, locationAllowed) {
         val allowed = locationAllowed ?: return@LaunchedEffect
@@ -303,6 +303,8 @@ fun MapScreen(
         val map = naverMap ?: return@LaunchedEffect
         if (!mapReady) return@LaunchedEffect
         if (locationUsable) {
+            // 내 위치 버튼·추적이 카메라를 기기 위치로 옮기기 전에 지도 중심을 막는다(프로세스가 끝날 때까지).
+            viewModel.blockMapCenterForDeviceLocation()
             map.uiSettings.isLocationButtonEnabled = true
             setupLocationTracking(map, context, cameraFollow)
             viewModel.onDeviceLocationShown()
@@ -715,18 +717,25 @@ private fun stopLocationTracking(map: NaverMap) {
  * 카메라가 기기 위치를 따라가 있는지 추적한다. 기기 위치로 옮긴 카메라(앱이 현재 위치로 옮긴 경우, SDK 추적 모드)의
  * 중심은 기기 위치와 같으므로, 이용자가 직접 옮기기 전까지 날씨 기준 지도 중심으로 쓰지 않는다.
  */
-internal class CameraDeviceLocationFollow {
+internal class CameraDeviceLocationFollow(
+    /** 카메라가 기기 위치로 옮겨지거나 옮겨지려 할 때. 지도 중심을 막는다(추적을 켜기 전에 이미 막았어야 한다). */
+    private val onDeviceLocationCamera: () -> Unit = {},
+) {
     @Volatile var followsDeviceLocation: Boolean = false
         private set
     private var pendingDeviceLocationMove = false
 
     fun beforeMoveToDeviceLocation() {
+        onDeviceLocationCamera()
         pendingDeviceLocationMove = true
     }
 
     fun onCameraChange(reason: Int) {
         when (reason) {
-            CameraUpdate.REASON_LOCATION -> followsDeviceLocation = true
+            CameraUpdate.REASON_LOCATION -> {
+                onDeviceLocationCamera()
+                followsDeviceLocation = true
+            }
             CameraUpdate.REASON_DEVELOPER -> {
                 // 앱이 현재 위치로 옮긴 경우만 기기 위치다. 도형 포커스 등 다른 이동은 이용자 콘텐츠의 위치다.
                 followsDeviceLocation = pendingDeviceLocationMove

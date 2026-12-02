@@ -65,9 +65,20 @@ internal object LocationConsentKeys {
     val EVER_UPLOADED = booleanPreferencesKey("location_usage_ever_uploaded")
     val PENDING_SERVER_DELETES = stringSetPreferencesKey("location_usage_pending_deletes")
 
-    /** 이용자가 정한 마지막 지도 중심(기기 위치를 따라간 카메라 위치는 넣지 않는다). */
-    val LAST_MAP_CENTER_LATITUDE = doublePreferencesKey("last_map_center_latitude")
-    val LAST_MAP_CENTER_LONGITUDE = doublePreferencesKey("last_map_center_longitude")
+    /**
+     * 현재 위치 표시(P1)가 허용된 적 없는 프로세스에서 이용자가 옮긴 마지막 지도 중심(3.6.7부터).
+     * P1을 허용하면 지운다.
+     */
+    val MAP_CENTER_LATITUDE = doublePreferencesKey("map_center_v2_latitude")
+    val MAP_CENTER_LONGITUDE = doublePreferencesKey("map_center_v2_longitude")
+
+    /**
+     * 3.6.6까지의 마지막 지도 중심. 핀치·회전 뒤 기기 위치와 같은 중심이 들어갔을 수 있어 읽지 않고 실행할 때 지운다.
+     */
+    val LEGACY_MAP_CENTER_KEYS = listOf(
+        doublePreferencesKey("last_map_center_latitude"),
+        doublePreferencesKey("last_map_center_longitude"),
+    )
 
     /**
      * v1(단일 동의 + 동의 이력) 키. 내부 테스트 빌드에만 있었고, 이력은 남기면 안 되므로 실행할 때 지운다.

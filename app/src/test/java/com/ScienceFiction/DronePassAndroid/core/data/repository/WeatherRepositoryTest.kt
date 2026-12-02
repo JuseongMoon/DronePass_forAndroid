@@ -5,14 +5,18 @@ import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherKitDa
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherKitHour
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherKitHourlyForecast
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherKitResponse
+import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherRequestBlockedException
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherServiceException
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherServiceFailure
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.parseWeatherKitResponse
+import com.ScienceFiction.DronePassAndroid.core.location.WeatherRequestSource
 import com.ScienceFiction.DronePassAndroid.core.util.CRICalculator
 import com.ScienceFiction.DronePassAndroid.core.util.DroneCategory
 import com.ScienceFiction.DronePassAndroid.domain.model.WeatherCondition
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -231,8 +235,12 @@ class WeatherRepositoryTest {
     fun `relay failures surface as failed results`() = runBlocking {
         val repository = WeatherRepository(
             object : WeatherKitDataSource {
-                override suspend fun fetch(latitude: Double, longitude: Double, timezone: String): WeatherKitResponse =
-                    throw WeatherServiceException(WeatherServiceFailure.UNAVAILABLE)
+                override suspend fun fetch(
+                    latitude: Double,
+                    longitude: Double,
+                    timezone: String,
+                    beforeSend: suspend () -> Boolean,
+                ): WeatherKitResponse = throw WeatherServiceException(WeatherServiceFailure.UNAVAILABLE)
             },
         )
 
@@ -240,10 +248,113 @@ class WeatherRepositoryTest {
         assertEquals(WeatherServiceFailure.UNAVAILABLE, (failure as? WeatherServiceException)?.failure)
     }
 
+    @Test
+    fun `a request blocked right before sending is not sent and is a blocked failure`() = runBlocking {
+        val dataSource = FakeDataSource(WeatherKitResponse(currentWeather = current()))
+        val repository = WeatherRepository(dataSource)
+
+        val failure = repository.fetchWeather(
+            latitude = 37.0,
+            longitude = 127.0,
+            source = WeatherRequestSource.DEVICE,
+            beforeSend = { false },
+        ).exceptionOrNull()
+
+        assertTrue(failure is WeatherRequestBlockedException)
+        assertEquals(0, dataSource.sent)
+    }
+
+    @Test
+    fun `a device response is not reused for the map center even in the same grid cell`() = runBlocking {
+        val dataSource = FakeDataSource(WeatherKitResponse(currentWeather = current()))
+        val repository = WeatherRepository(dataSource)
+        val now = 1_000_000L
+
+        repository.fetchWeather(37.0, 127.0, source = WeatherRequestSource.DEVICE, nowMillis = { now }).getOrThrow()
+        repository.fetchWeather(37.0, 127.0, source = WeatherRequestSource.MAP_CENTER, nowMillis = { now }).getOrThrow()
+
+        assertEquals(2, dataSource.sent)
+    }
+
+    @Test
+    fun `after the basis changes the previous kind's CRI samples are not averaged in`() = runBlocking {
+        val dataSource = FakeDataSource(WeatherKitResponse(currentWeather = current(temperature = 20.0, dewPoint = 20.0)))
+        val repository = WeatherRepository(dataSource)
+        repository.fetchWeather(37.0, 127.0, source = WeatherRequestSource.DEVICE).getOrThrow()
+
+        repository.resetScreenState()
+        dataSource.response = WeatherKitResponse(currentWeather = current(temperature = 25.0, dewPoint = 5.0))
+        val mapCenter = repository.fetchWeather(37.0, 127.0, source = WeatherRequestSource.MAP_CENTER).getOrThrow()
+
+        assertEquals(CRICalculator.calculate(25.0, 5.0, 10.0), mapCenter.current?.cri ?: -1.0, 0.0)
+    }
+
+    @Test
+    fun `a late response from before the basis change does not refill the cache`() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var sent = 0
+        val repository = WeatherRepository(
+            object : WeatherKitDataSource {
+                override suspend fun fetch(
+                    latitude: Double,
+                    longitude: Double,
+                    timezone: String,
+                    beforeSend: suspend () -> Boolean,
+                ): WeatherKitResponse {
+                    sent += 1
+                    if (sent == 1) {
+                        entered.complete(Unit)
+                        gate.await()
+                    }
+                    return WeatherKitResponse(currentWeather = current())
+                }
+            },
+        )
+        val now = 1_000_000L
+        val late = async(Dispatchers.Default) {
+            repository.fetchWeather(37.0, 127.0, source = WeatherRequestSource.DEVICE, nowMillis = { now })
+        }
+        entered.await()
+        repository.resetScreenState()
+        gate.complete(Unit)
+        late.await().getOrThrow()
+
+        // 같은 출처·격자·10초 안이어도 이전 종류의 응답은 남지 않았으므로 다시 묻는다.
+        repository.fetchWeather(37.0, 127.0, source = WeatherRequestSource.DEVICE, nowMillis = { now }).getOrThrow()
+        assertEquals(2, sent)
+    }
+
+    @Test
+    fun `alarm requests neither reuse nor fill the screen cache and skip the CRI average`() = runBlocking {
+        val dataSource = FakeDataSource(WeatherKitResponse(currentWeather = current(temperature = 20.0, dewPoint = 20.0)))
+        val repository = WeatherRepository(dataSource)
+        val now = 1_000_000L
+
+        val alarm = repository.fetchWeather(
+            37.0, 127.0, source = WeatherRequestSource.DEVICE, use = WeatherRequestUse.ALARM, nowMillis = { now },
+        ).getOrThrow()
+        assertEquals(CRICalculator.calculate(20.0, 20.0, 10.0), alarm.current?.cri ?: -1.0, 0.0)
+
+        dataSource.response = WeatherKitResponse(currentWeather = current(temperature = 25.0, dewPoint = 5.0))
+        val screen = repository.fetchWeather(37.0, 127.0, source = WeatherRequestSource.DEVICE, nowMillis = { now }).getOrThrow()
+
+        assertEquals(2, dataSource.sent)
+        assertEquals(CRICalculator.calculate(25.0, 5.0, 10.0), screen.current?.cri ?: -1.0, 0.0)
+    }
+
     private class FakeDataSource(var response: WeatherKitResponse) : WeatherKitDataSource {
         var calls = 0
-        override suspend fun fetch(latitude: Double, longitude: Double, timezone: String): WeatherKitResponse {
+        var sent = 0
+        override suspend fun fetch(
+            latitude: Double,
+            longitude: Double,
+            timezone: String,
+            beforeSend: suspend () -> Boolean,
+        ): WeatherKitResponse {
             calls += 1
+            if (!beforeSend()) throw WeatherRequestBlockedException()
+            sent += 1
             return response
         }
     }

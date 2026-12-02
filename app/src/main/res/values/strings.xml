@@ -656,6 +656,8 @@
     <string name="weather_error_unknown">알 수 없는 오류가 발생했습니다</string>
     <string name="weather_error_location_permission">위치 권한이 필요합니다</string>
     <string name="weather_error_location_unavailable">위치 정보를 가져올 수 없습니다</string>
+    <string name="settings_sun_alarm_pending_notice">새로 예약될 때까지 일출·일몰 알림이 오지 않을 수 있습니다. 이전에 예약된 알림은 올 수 있습니다.</string>
+    <string name="weather_error_no_location_for_weather">날씨를 표시할 위치가 없습니다.</string>
     <!-- KP Sheet (iOS KPForecastView 정합) -->
     <string name="kp_navigation_title">KP 지수 예보</string>
     <string name="kp_section_current">현재 KP 지수</string>
@@ -998,7 +1000,7 @@
     <string name="subscription_mail_unavailable">메일 앱을 열 수 없습니다. support@sciencefiction.co.kr 로 보내 주세요.</string>
     <string name="business_info_hosting_label">호스팅서비스 제공자</string>
     <string name="terms_notice_item_refund">• 결제·갱신 후 7일 이내 전액 환불, 그 뒤 해지하면 남은 기간 환급(위약금 없음)</string>
-    <string name="settings_location_withdraw_message_map">지도 현재 위치 표시 동의를 철회할까요? 지도에 현재 위치가 표시되지 않고, 이 기능의 위치정보 이용 기록이 기기와 회사 서버에서 삭제됩니다.</string>
-    <string name="settings_location_withdraw_message_weather">현재 위치 날씨·일출/일몰 동의를 철회할까요? 날씨·일출/일몰은 지도 중심 기준으로 바뀌고, 이 기능의 위치정보 이용 기록과 이 기기에 저장된 마지막 위치가 삭제됩니다(서버 기록 포함).</string>
+    <string name="settings_location_withdraw_message_map">지도 현재 위치 표시 동의를 철회할까요? 지도에서 현재 위치 표시를 끄고, 앱의 위치정보 이용 기록에서 이 기능의 항목을 삭제합니다. 이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</string>
+    <string name="settings_location_withdraw_message_weather">현재 위치 날씨·일출/일몰 동의를 철회할까요? 날씨와 일출·일몰이 지도 중심 기준으로 바뀌거나 표시되지 않을 수 있습니다. 일출·일몰 알림은 새로 예약될 때까지 오지 않을 수 있습니다. 이 기능에 쓰려고 저장한 내 위치와 앱의 위치정보 이용 기록에 있는 이 기능의 항목을 삭제합니다. 이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</string>
     <string name="location_usage_request_contact">위치정보 열람·정정·동의 철회 등 요청: support@sciencefiction.co.kr</string>
 </resources>

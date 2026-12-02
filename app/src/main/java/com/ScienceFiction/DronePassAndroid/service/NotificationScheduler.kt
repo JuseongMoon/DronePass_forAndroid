@@ -173,6 +173,20 @@ internal fun endDateAlarmCancelShapeIds(
         .distinct()
 }
 
+/** 일출·일몰 알림 시각을 받은 기준. */
+enum class SunAlarmBasis(val raw: String) {
+    /** 날씨·일출/일몰 동의(P2)와 OS 권한으로 읽은 기기 위치 */
+    DEVICE("device"),
+
+    /** 이용자가 옮겨 저장한 지도 중심 */
+    MAP_CENTER("mapCenter"),
+    ;
+
+    companion object {
+        fun fromRaw(raw: String?): SunAlarmBasis? = entries.firstOrNull { it.raw == raw }
+    }
+}
+
 /**
  * 로컬 알림 스케줄러
  * AlarmManager를 사용하여 일출/일몰 알림과 비행 종료일 알림을 예약합니다.
@@ -199,6 +213,8 @@ class NotificationScheduler @Inject constructor(
         private const val KEY_SUNRISE_TIMES = "last_sunrise_times"
         private const val KEY_SUNSET_TIMES = "last_sunset_times"
         private const val KEY_SUN_UTC_OFFSET = "last_sun_utc_offset_seconds"
+        /** 저장된 해 시각의 기준 종류(3.6.7부터). 좌표나 동의 정보는 넣지 않는다. */
+        private const val KEY_SUN_BASIS = "last_sun_basis"
         private const val SUN_TIMES_SEPARATOR = "|"
 
         /** 그날 마지막 일출·일몰 알림(10분 전)인지. 이 알림을 받은 뒤 다음 이벤트를 예약한다. */
@@ -225,18 +241,11 @@ class NotificationScheduler @Inject constructor(
 
     /**
      * 일출 알림 예약 (30분 전, 10분 전)
-     * @param sunriseTimeString ISO 형식 일출 시간 문자열 (예: "2026-02-24T07:15")
-     */
-    fun scheduleSunriseAlarms(sunriseTimeString: String?, utcOffsetSeconds: Int? = null) {
-        scheduleSunriseAlarms(sunriseTimeString?.let(::listOf), utcOffsetSeconds)
-    }
-
-    /**
-     * 일출 알림 예약 (30분 전, 10분 전)
      * iOS처럼 오늘 일출이 지났으면 전달된 후보 중 다음 미래 일출을 사용합니다.
+     * 새 시각이 없으면 [basis] 와 같은 종류로 저장해 둔 시각만 씁니다.
      */
-    fun scheduleSunriseAlarms(sunriseTimeStrings: List<String>?, utcOffsetSeconds: Int? = null) {
-        val (times, offsetSeconds) = resolveCachedSunTimes(KEY_SUNRISE_TIMES, sunriseTimeStrings, utcOffsetSeconds)
+    fun scheduleSunriseAlarms(sunriseTimeStrings: List<String>?, utcOffsetSeconds: Int?, basis: SunAlarmBasis) {
+        val (times, offsetSeconds) = resolveCachedSunTimes(KEY_SUNRISE_TIMES, sunriseTimeStrings, utcOffsetSeconds, basis)
         val zoneId = resolveNotificationSunZone(offsetSeconds)
         val now = LocalDateTime.now(zoneId)
         val plan = resolveSunAlarmSchedulePlan(times, now)
@@ -297,18 +306,11 @@ class NotificationScheduler @Inject constructor(
 
     /**
      * 일몰 알림 예약 (30분 전, 10분 전)
-     * @param sunsetTimeString ISO 형식 일몰 시간 문자열 (예: "2026-02-24T18:00")
-     */
-    fun scheduleSunsetAlarms(sunsetTimeString: String?, utcOffsetSeconds: Int? = null) {
-        scheduleSunsetAlarms(sunsetTimeString?.let(::listOf), utcOffsetSeconds)
-    }
-
-    /**
-     * 일몰 알림 예약 (30분 전, 10분 전)
      * iOS처럼 오늘 일몰이 지났으면 전달된 후보 중 다음 미래 일몰을 사용합니다.
+     * 새 시각이 없으면 [basis] 와 같은 종류로 저장해 둔 시각만 씁니다.
      */
-    fun scheduleSunsetAlarms(sunsetTimeStrings: List<String>?, utcOffsetSeconds: Int? = null) {
-        val (times, offsetSeconds) = resolveCachedSunTimes(KEY_SUNSET_TIMES, sunsetTimeStrings, utcOffsetSeconds)
+    fun scheduleSunsetAlarms(sunsetTimeStrings: List<String>?, utcOffsetSeconds: Int?, basis: SunAlarmBasis) {
+        val (times, offsetSeconds) = resolveCachedSunTimes(KEY_SUNSET_TIMES, sunsetTimeStrings, utcOffsetSeconds, basis)
         val zoneId = resolveNotificationSunZone(offsetSeconds)
         val now = LocalDateTime.now(zoneId)
         val plan = resolveSunAlarmSchedulePlan(times, now)
@@ -546,19 +548,54 @@ class NotificationScheduler @Inject constructor(
         context.getSharedPreferences(ALARM_REGISTRY_PREFS, Context.MODE_PRIVATE)
     }
 
-    /** 새 시각을 받으면 저장하고, 없으면 저장해 둔 시각을 돌려준다. */
+    /**
+     * 저장된 일출·일몰 시각의 기준 종류. 3.6.6까지 저장한 시각에는 종류가 없어 null 이다.
+     * 알 수 없는 값도 null 로 본다.
+     */
+    fun storedSunAlarmBasis(): SunAlarmBasis? =
+        SunAlarmBasis.fromRaw(alarmRegistryPrefs.getString(KEY_SUN_BASIS, null))
+
+    /** 저장된 일출·일몰 시각·`UTC` 차이·종류 중 남은 것이 있는지. */
+    fun hasSunAlarmCache(): Boolean =
+        listOf(KEY_SUNRISE_TIMES, KEY_SUNSET_TIMES, KEY_SUN_UTC_OFFSET, KEY_SUN_BASIS).any(alarmRegistryPrefs::contains)
+
+    /**
+     * 저장된 일출·일몰 시각·`UTC` 차이·종류만 지운다. 같은 파일의 종료일 등록부는 남긴다(파일 전체를 비우지 않는다).
+     */
+    fun clearSunAlarmCache() {
+        alarmRegistryPrefs.edit()
+            .remove(KEY_SUNRISE_TIMES)
+            .remove(KEY_SUNSET_TIMES)
+            .remove(KEY_SUN_UTC_OFFSET)
+            .remove(KEY_SUN_BASIS)
+            .commit()
+    }
+
+    /**
+     * 새 시각을 받으면 종류와 함께 저장하고, 없으면 같은 종류로 저장해 둔 시각만 돌려준다.
+     * 종류가 다른 시각이 남아 있으면 새 시각을 저장할 때 함께 지운다.
+     */
     private fun resolveCachedSunTimes(
         key: String,
         fresh: List<String>?,
         freshUtcOffsetSeconds: Int?,
+        basis: SunAlarmBasis,
     ): Pair<List<String>?, Int?> {
         if (!fresh.isNullOrEmpty()) {
+            val sameBasis = storedSunAlarmBasis() == basis
             alarmRegistryPrefs.edit().apply {
+                if (!sameBasis) {
+                    remove(KEY_SUNRISE_TIMES)
+                    remove(KEY_SUNSET_TIMES)
+                    remove(KEY_SUN_UTC_OFFSET)
+                }
                 putString(key, fresh.joinToString(SUN_TIMES_SEPARATOR))
                 if (freshUtcOffsetSeconds != null) putInt(KEY_SUN_UTC_OFFSET, freshUtcOffsetSeconds)
+                putString(KEY_SUN_BASIS, basis.raw)
             }.apply()
             return fresh to freshUtcOffsetSeconds
         }
+        if (storedSunAlarmBasis() != basis) return null to freshUtcOffsetSeconds
         val cached = alarmRegistryPrefs.getString(key, null)
             ?.split(SUN_TIMES_SEPARATOR)
             ?.filter { it.isNotBlank() }

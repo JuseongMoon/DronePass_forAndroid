@@ -370,7 +370,16 @@ private fun SettingsMainContent(
             }
 
             // ===== 4. 알림 =====
-            InsetGroupedSection(header = stringResource(R.string.settings_section_notifications)) {
+            // 3.6.7: 기준이 바뀌거나 업데이트한 뒤에는 새로 예약될 때까지 일출·일몰 알림이 빠질 수 있다.
+            // 상태를 나누지 않고 일출·일몰 알림이 하나라도 켜져 있으면 항상 알린다.
+            InsetGroupedSection(
+                header = stringResource(R.string.settings_section_notifications),
+                footer = if (sunriseAlarmEnabled || sunsetAlarmEnabled) {
+                    stringResource(R.string.settings_sun_alarm_pending_notice)
+                } else {
+                    null
+                },
+            ) {
                     // POST_NOTIFICATIONS (Android 13+) + SCHEDULE_EXACT_ALARM (Android 12+)
                     // 권한이 없을 때만 섹션 첫 행에 안내를 표시한다.
                     NotificationPermissionRequest()

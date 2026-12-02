@@ -73,7 +73,9 @@ class DeviceLocationReader @Inject constructor(
         } catch (e: Exception) {
             return DeviceLocationResult.Unavailable
         } ?: return DeviceLocationResult.Unavailable
-        usages.forEach { consentRepository.recordUsage(it) }
+        // 읽는 도중 철회돼 기록하지 못했으면 그 위치는 쓰지 않는다(기록 없는 이용이 되지 않게). 위치를 받지 못한 것으로 본다.
+        val recorded = usages.map { consentRepository.recordUsage(it) }
+        if (!recorded.all { it }) return DeviceLocationResult.Unavailable
         return DeviceLocationResult.Available(location)
     }
 }

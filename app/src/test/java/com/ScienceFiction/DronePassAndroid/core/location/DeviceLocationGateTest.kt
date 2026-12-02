@@ -105,8 +105,8 @@ class DeviceLocationGateTest {
     }
 
     @Test
-    fun `map center ignores camera positions that follow the device and falls back to Seoul City Hall`() = runBlocking {
-        val store = MapCenterStore(testPreferencesDataStore(folder.root))
+    fun `map center ignores camera positions that follow the device and falls back to Gwanghwamun`() = runBlocking {
+        val store = MapCenterStore(testPreferencesDataStore(folder.root), MapCenterBlock())
 
         assertEquals(MapFallbackCenter, store.weatherBasisCenter())
 
@@ -141,6 +141,31 @@ class DeviceLocationGateTest {
             com.ScienceFiction.DronePassAndroid.feature.weather.WeatherLocationSource.DEVICE,
             com.ScienceFiction.DronePassAndroid.feature.weather.resolveWeatherLocationSource(DeviceLocationResult.Available(seoul)),
         )
+    }
+
+    @Test
+    fun `a location whose usage could not be recorded is not used`() = runBlocking {
+        val repository = LocationConsentRepository(testPreferencesDataStore(folder.root))
+        repository.submitConsent(setOf(LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        // 위치를 읽는 동안 철회됐다.
+        val reader = DeviceLocationReader(
+            repository,
+            CountingDeviceLocationSource {
+                runBlocking { repository.withdraw(LocationPurpose.WEATHER_AND_SUN) }
+                seoul
+            },
+        )
+
+        assertEquals(DeviceLocationResult.Unavailable, reader.read(weather, sun))
+        assertTrue(repository.usageRecords.first().isEmpty())
+    }
+
+    @Test
+    fun `recordUsage reports whether it recorded`() = runBlocking {
+        val repository = LocationConsentRepository(testPreferencesDataStore(folder.root))
+        assertEquals(false, repository.recordUsage(weather))
+        repository.submitConsent(setOf(LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        assertEquals(true, repository.recordUsage(weather))
     }
 
     @Test

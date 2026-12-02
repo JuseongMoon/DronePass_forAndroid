@@ -9,18 +9,21 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.ScienceFiction.DronePassAndroid.core.data.UserLocationKeys
 import com.ScienceFiction.DronePassAndroid.core.data.repository.WeatherRepository
+import com.ScienceFiction.DronePassAndroid.core.data.saveSunAlarmLocationIfAllowed
+import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherRequestBlockedException
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocation
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationReader
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationResult
-import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.weatherGridCoordinate
 import com.ScienceFiction.DronePassAndroid.core.location.LocationConsentRepository
 import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
 import com.ScienceFiction.DronePassAndroid.core.location.LocationRecipient
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsage
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsagePurpose
 import com.ScienceFiction.DronePassAndroid.core.location.MapCenterStore
+import com.ScienceFiction.DronePassAndroid.core.location.WeatherRequestGuard
+import com.ScienceFiction.DronePassAndroid.core.location.WeatherRequestSource
+import com.ScienceFiction.DronePassAndroid.domain.model.Coordinate
 import com.ScienceFiction.DronePassAndroid.core.util.AnalyticsLogger
 import com.ScienceFiction.DronePassAndroid.core.util.DroneCategory
 import com.ScienceFiction.DronePassAndroid.domain.model.WeatherData
@@ -41,6 +44,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 private const val WEATHER_GPS_ACCURACY_THRESHOLD_METERS = 50.0
@@ -83,12 +87,16 @@ enum class WeatherLocationBasis(@StringRes val labelRes: Int) {
     MAP_CENTER(R.string.weather_basis_map_center),
 }
 
+/** 화면 날씨 기준의 종류. 바뀌면 이전 종류의 값과 응답을 쓰지 않는다. */
+internal enum class WeatherBasisKind { DEVICE, MAP_CENTER, NONE, UNKNOWN }
+
 @HiltViewModel
 class WeatherViewModel @Inject constructor(
     private val weatherRepository: WeatherRepository,
     private val deviceLocationReader: DeviceLocationReader,
     private val locationConsentRepository: LocationConsentRepository,
     private val mapCenterStore: MapCenterStore,
+    private val requestGuard: WeatherRequestGuard,
     private val dataStore: DataStore<Preferences>,
     private val analyticsLogger: AnalyticsLogger,
     private val notificationScheduleRestorer: NotificationScheduleRestorer,
@@ -132,12 +140,25 @@ class WeatherViewModel @Inject constructor(
      */
     private var autoRefreshJob: Job? = null
 
+    /** 지금 화면 기준의 종류. 메인 스레드에서만 바꾼다. */
+    private var basisKind: WeatherBasisKind? = null
+
+    /** 기준의 종류가 바뀔 때마다 오른다. 이전 종류로 시작한 요청의 성공과 실패는 화면에 쓰지 않는다. */
+    private var basisGeneration: Int = 0
+
     init {
         // 초기 1회 로드만 init 에서. 자동 갱신은 화면이 START 될 때만 시작.
         refreshWeather(showRefreshMessage = false)
         // 위치 동의·철회 즉시 기준 위치를 바꿔 다시 불러온다(철회하면 기기 위치 사용을 바로 멈춘다).
         viewModelScope.launchCatchingStorageErrors {
             locationConsentRepository.allowed(LocationPurpose.WEATHER_AND_SUN).drop(1).collect {
+                weatherRepository.invalidateCache()
+                fetchCurrentLocationAndWeather()
+            }
+        }
+        // 현재 위치 표시(P1)를 허용하면 지도 중심을 쓸 수 없게 되므로 기준을 다시 정한다.
+        viewModelScope.launchCatchingStorageErrors {
+            locationConsentRepository.allowed(LocationPurpose.CURRENT_LOCATION).drop(1).collect {
                 weatherRepository.invalidateCache()
                 fetchCurrentLocationAndWeather()
             }
@@ -220,25 +241,62 @@ class WeatherViewModel @Inject constructor(
 
     /**
      * 현재 위치 가져와서 날씨 조회.
-     * 위치 동의가 없으면 기기 위치를 읽지 않고, 그 시점의 지도 중심으로 요청한다.
+     * 날씨·일출/일몰 동의(P2)와 권한이 있으면 기기 위치, 아니고 지도 중심을 쓸 수 있으면 지도 중심,
+     * 둘 다 아니면 쓸 위치가 없다. 위치를 잠깐 받지 못한 것은 '없음'이 아니다.
      */
     private suspend fun fetchCurrentLocationAndWeather(categoryOverride: DroneCategory? = null) {
         _isLoading.value = true
         _error.value = null
 
         // 일출·일몰 시각도 같은 날씨 응답(회사 서버 경유 WeatherKit)에서 온다.
-        val result = deviceLocationReader.read(
-            LocationUsage(LocationUsagePurpose.WEATHER, LocationRecipient.WEATHERKIT_VIA_SERVER),
-            LocationUsage(LocationUsagePurpose.SUNRISE_SUNSET, LocationRecipient.WEATHERKIT_VIA_SERVER),
-        )
-        when (resolveWeatherLocationSource(result)) {
-            WeatherLocationSource.DEVICE -> fetchWeatherForUserLocation(
-                location = (result as DeviceLocationResult.Available).location,
-                categoryOverride = categoryOverride,
+        val result = try {
+            deviceLocationReader.read(
+                LocationUsage(LocationUsagePurpose.WEATHER, LocationRecipient.WEATHERKIT_VIA_SERVER),
+                LocationUsage(LocationUsagePurpose.SUNRISE_SUNSET, LocationRecipient.WEATHERKIT_VIA_SERVER),
             )
-            WeatherLocationSource.MAP_CENTER -> fetchWeatherForMapCenter(categoryOverride)
-            WeatherLocationSource.UNAVAILABLE -> failWeatherLocation(WeatherError.LocationUnavailable)
+        } catch (e: IOException) {
+            // 동의를 읽지 못했다. 지도 중심은 이 프로세스에서 막고, 요청하지 않는다(예약은 지우지 않는다).
+            mapCenterStore.blockForDeviceLocation()
+            applyBasisKind(WeatherBasisKind.UNKNOWN)
+            failWeatherLocation(WeatherError.LocationUnavailable)
+            return
         }
+        when (resolveWeatherLocationSource(result)) {
+            WeatherLocationSource.DEVICE -> {
+                applyBasisKind(WeatherBasisKind.DEVICE)
+                fetchWeatherForUserLocation(
+                    location = (result as DeviceLocationResult.Available).location,
+                    categoryOverride = categoryOverride,
+                )
+            }
+            WeatherLocationSource.MAP_CENTER -> {
+                val center = mapCenterStore.weatherBasisCenter()
+                if (center == null) {
+                    applyBasisKind(WeatherBasisKind.NONE)
+                    failWeatherLocation(WeatherError.NoLocationForWeather)
+                } else {
+                    applyBasisKind(WeatherBasisKind.MAP_CENTER)
+                    fetchWeatherForMapCenter(center, categoryOverride)
+                }
+            }
+            WeatherLocationSource.UNAVAILABLE -> {
+                // 동의와 권한은 있지만 위치를 받지 못했다. 종류는 내 위치 그대로이므로 값을 비우지 않는다.
+                applyBasisKind(WeatherBasisKind.DEVICE)
+                failWeatherLocation(WeatherError.LocationUnavailable)
+            }
+        }
+    }
+
+    /** 기준의 종류가 바뀌면 이전 종류의 날씨·해 시각·최근 응답·CRI 평균을 비운다. */
+    private fun applyBasisKind(kind: WeatherBasisKind) {
+        if (basisKind == kind) return
+        basisKind = kind
+        basisGeneration += 1
+        weatherRepository.resetScreenState()
+        _weatherData.value = null
+        _lastUpdateTime.value = null
+        _locationBasis.value = null
+        clearLocationAccuracy()
     }
 
     private suspend fun fetchWeatherForUserLocation(
@@ -251,19 +309,18 @@ class WeatherViewModel @Inject constructor(
             latitude = location.latitude,
             longitude = location.longitude,
             category = categoryOverride ?: selectedCategory.value,
-            isUserLocationBacked = true,
+            source = WeatherRequestSource.DEVICE,
         )
     }
 
-    private suspend fun fetchWeatherForMapCenter(categoryOverride: DroneCategory? = null) {
+    private suspend fun fetchWeatherForMapCenter(center: Coordinate, categoryOverride: DroneCategory? = null) {
         _locationBasis.value = WeatherLocationBasis.MAP_CENTER
         clearLocationAccuracy()
-        val center = mapCenterStore.weatherBasisCenter()
         fetchWeatherInternal(
             latitude = center.latitude,
             longitude = center.longitude,
             category = categoryOverride ?: selectedCategory.value,
-            isUserLocationBacked = false,
+            source = WeatherRequestSource.MAP_CENTER,
         )
     }
 
@@ -286,26 +343,44 @@ class WeatherViewModel @Inject constructor(
 
     /**
      * 날씨 API 호출.
-     * 일출·일몰 알림은 날씨를 받은 같은 기준 위치(기기 위치 또는 지도 중심)로 다시 예약한다.
+     * 일출·일몰 알림은 기기 위치 응답이나, 이용자가 옮겨 저장한 새 중심으로 받은 응답일 때만 다시 예약한다.
      * 기기 위치 캐시는 동의 상태에서 기기 위치로 받았을 때만 남긴다.
      */
     private suspend fun fetchWeatherInternal(
         latitude: Double,
         longitude: Double,
         category: DroneCategory,
-        isUserLocationBacked: Boolean,
+        source: WeatherRequestSource,
     ) {
-        weatherRepository.fetchWeather(latitude, longitude, category)
+        val generation = basisGeneration
+        val alarmEpoch = notificationScheduleRestorer.currentSunAlarmEpoch
+        val result = weatherRepository.fetchWeather(
+            latitude = latitude,
+            longitude = longitude,
+            category = category,
+            source = source,
+            beforeSend = { requestGuard.allows(source) },
+        )
+        // 요청하는 동안 기준의 종류가 바뀌었으면 성공·실패 모두 버린다(로딩 표시는 새 요청이 끝낸다).
+        if (generation != basisGeneration) return
+        result
             .onSuccess { data ->
                 _weatherData.value = data
                 _error.value = null
                 // 중계 서버가 Apple 응답을 받은 시각. 만료 캐시(stale)를 받으면 그 시각이 그대로 보인다.
                 _lastUpdateTime.value = data.fetchedAtMillis ?: System.currentTimeMillis()
+                val isUserLocationBacked = source == WeatherRequestSource.DEVICE
                 if (isUserLocationBacked) {
-                    runCatching { cacheSunAlarmLocation(latitude, longitude) }
+                    runCatching { dataStore.saveSunAlarmLocationIfAllowed(latitude, longitude) }
                 }
                 runCatching {
-                    val scheduled = notificationScheduleRestorer.rescheduleSunAlarmsForWeatherData(data)
+                    val scheduled = notificationScheduleRestorer.rescheduleSunAlarmsForWeatherData(
+                        weatherData = data,
+                        source = source,
+                        latitude = latitude,
+                        longitude = longitude,
+                        epoch = alarmEpoch,
+                    )
                     if (scheduled && isUserLocationBacked) {
                         // 이미 받은 날씨로 예약만 한다(위치를 새로 보내지 않는다).
                         locationConsentRepository.recordUsage(
@@ -315,19 +390,12 @@ class WeatherViewModel @Inject constructor(
                 }
             }
             .onFailure { cause ->
-                _error.value = resolveWeatherLoadError(cause)
+                // 보내기 직전 확인에서 막혔으면 기준이 바뀐 것이다. 다음 확인에서 화면을 정리한다.
+                if (cause !is WeatherRequestBlockedException) {
+                    _error.value = resolveWeatherLoadError(cause)
+                }
             }
         _isLoading.value = false
-    }
-
-    private suspend fun cacheSunAlarmLocation(latitude: Double, longitude: Double) {
-        // 읽는 도중 철회됐다면 캐시를 다시 남기지 않는다.
-        if (!locationConsentRepository.isAllowed(LocationPurpose.WEATHER_AND_SUN)) return
-        // 앱이 닫혀 있을 때 알림 시각을 다시 계산하는 데만 쓰므로 0.01°로 반올림해 둔다(사양 v2 F).
-        dataStore.edit { preferences ->
-            preferences[UserLocationKeys.KEY_LAST_LATITUDE] = weatherGridCoordinate(latitude)
-            preferences[UserLocationKeys.KEY_LAST_LONGITUDE] = weatherGridCoordinate(longitude)
-        }
     }
 }
 
@@ -361,6 +429,9 @@ sealed class WeatherError(
 
     /** 위치 서비스 비활성 / 마지막 위치도 없음 */
     data object LocationUnavailable : WeatherError(R.string.weather_error_location_unavailable)
+
+    /** 날씨를 받을 위치가 없음(내 위치를 쓸 수 없고 지도 중심도 막힘). '지도 중심 기준'으로 표시하지 않는다. */
+    data object NoLocationForWeather : WeatherError(R.string.weather_error_no_location_for_weather)
 
     /** 중계 서버 상한 초과 등으로 줄 수 있는 날씨가 없음 (`unavailable`) */
     data object ServiceUnavailable : WeatherError(R.string.weather_error_service_unavailable)

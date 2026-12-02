@@ -1273,7 +1273,12 @@ class MapViewModel @Inject constructor(
         viewModelScope.launchCatchingStorageErrors { mapCenterStore.onMapCenterChanged(center, followsDeviceLocation) }
     }
 
-    /** 현재 위치 표시 동의가 없을 때 첫 지도 위치: 마지막으로 본 지도 위치, 없으면 서울시청. */
+    /** 카메라를 기기 위치로 옮기거나 위치 추적을 켜기 전에 부른다. 이 프로세스에서는 지도 중심을 쓰지 않는다. */
+    fun blockMapCenterForDeviceLocation() {
+        mapCenterStore.blockForDeviceLocation()
+    }
+
+    /** 현재 위치 표시 동의가 없을 때 첫 지도 위치: 마지막으로 저장한 지도 위치, 없으면 광화문. */
     suspend fun initialMapCenterWithoutLocation(): Coordinate =
         mapCenterStore.lastViewedCenter() ?: MapFallbackCenter
 

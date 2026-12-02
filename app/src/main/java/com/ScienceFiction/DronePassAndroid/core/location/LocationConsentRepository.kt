@@ -23,6 +23,7 @@ import javax.inject.Singleton
 @Singleton
 class LocationConsentRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
+    private val mapCenterBlock: MapCenterBlock = MapCenterBlock(),
 ) {
     private val currentVersion: String = LOCATION_TERMS_VERSION
 
@@ -58,6 +59,8 @@ class LocationConsentRepository @Inject constructor(
         nowMillis: Long = System.currentTimeMillis(),
     ) {
         require(agreedPurposes.isEmpty() || ageConfirmed) { "Location consent requires the age confirmation" }
+        // 현재 위치 표시(P1)를 허용하면 저장하기 전에 지도 중심을 막는다(프로세스가 끝날 때까지).
+        if (LocationPurpose.CURRENT_LOCATION in agreedPurposes) mapCenterBlock.block()
         dataStore.edit { preferences ->
             val current = storedLocationConsent(preferences)
             val resolved = resolveConsentSubmission(current, agreedPurposes, currentVersion)
@@ -68,6 +71,10 @@ class LocationConsentRepository @Inject constructor(
                 if (!unchanged) preferences.writePurpose(purpose, status, nowMillis)
             }
             if (agreedPurposes.isNotEmpty()) preferences[LocationConsentKeys.AGE_CONFIRMED] = true
+            if (isLocationPurposeAllowed(storedLocationConsent(preferences), LocationPurpose.CURRENT_LOCATION, currentVersion)) {
+                mapCenterBlock.block()
+                preferences.removeStoredMapCenter()
+            }
         }
     }
 
@@ -76,6 +83,8 @@ class LocationConsentRepository @Inject constructor(
      * 서버에 올린 적이 있으면 서버 삭제를 대기열에 넣는다([LocationUsageUploader] 가 처리).
      */
     suspend fun withdraw(purpose: LocationPurpose, nowMillis: Long = System.currentTimeMillis()) {
+        // P1을 철회하기 전까지 카메라가 기기 위치에 있었을 수 있다. 이 프로세스에서는 지도 중심을 계속 막는다.
+        if (purpose == LocationPurpose.CURRENT_LOCATION) mapCenterBlock.block()
         dataStore.edit { preferences ->
             preferences.writePurpose(purpose, LocationConsentStatus.WITHDRAWN, nowMillis)
             preferences.updateRecordSet(LocationConsentKeys.USAGE_RECORDS) { removeLocationUsageRecords(it, purpose) }
@@ -99,8 +108,11 @@ class LocationConsentRepository @Inject constructor(
     /**
      * 실제 기기 위치를 읽은 뒤 호출한다. 같은 편집 안에서 그 목적의 동의를 다시 확인해, 읽는 도중 철회됐다면
      * 기록을 남기지 않는다(철회로 지운 기록이 되살아나지 않게).
+     *
+     * @return 기록했으면 true. false 이면 그 위치를 쓰면 안 된다(기록 없는 이용이 되지 않게).
      */
-    suspend fun recordUsage(usage: LocationUsage, nowMillis: Long = System.currentTimeMillis()) {
+    suspend fun recordUsage(usage: LocationUsage, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        var recorded = false
         dataStore.edit { preferences ->
             val allowed = isLocationPurposeAllowed(
                 storedLocationConsent(preferences),
@@ -113,13 +125,18 @@ class LocationConsentRepository @Inject constructor(
                 usage = usage,
                 nowMillis = nowMillis,
             )
+            recorded = true
         }
+        return recorded
     }
 
-    /** 앱을 실행할 때: v1 키(동의 이력 포함)를 지우고 보존 기간이 지난 기록을 지운다. */
+    /**
+     * 앱을 실행할 때: v1 키(동의 이력 포함)와 3.6.6까지의 지도 중심 키를 지우고 보존 기간이 지난 기록을 지운다.
+     */
     suspend fun runLaunchMaintenance(nowMillis: Long = System.currentTimeMillis()) {
         dataStore.edit { preferences ->
             LocationConsentKeys.LEGACY_V1_KEYS.forEach { preferences.remove(it) }
+            LocationConsentKeys.LEGACY_MAP_CENTER_KEYS.forEach { preferences.remove(it) }
             preferences.updateRecordSet(LocationConsentKeys.USAGE_RECORDS) { pruneLocationUsageRecords(it, nowMillis) }
             preferences.updateRecordSet(LocationConsentKeys.UPLOADED_RECORDS) { pruneLocationUsageRecords(it, nowMillis) }
         }

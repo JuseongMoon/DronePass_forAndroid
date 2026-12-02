@@ -762,6 +762,8 @@
     <string name="weather_error_unknown">An unknown error occurred</string>
     <string name="weather_error_location_permission">Location permission is required</string>
     <string name="weather_error_location_unavailable">Unable to get location</string>
+    <string name="settings_sun_alarm_pending_notice">You may not receive sunrise/sunset alerts until new ones are scheduled. Previously scheduled alerts may still arrive.</string>
+    <string name="weather_error_no_location_for_weather">There’s no location to use for weather right now.</string>
 
     <string name="kp_navigation_title">KP Index Forecast</string>
     <string name="kp_section_current">Current KP Index</string>
@@ -989,7 +991,7 @@
     <string name="subscription_mail_unavailable">Couldn\'t open a mail app. Please email support@sciencefiction.co.kr.</string>
     <string name="business_info_hosting_label">Hosting Providers</string>
     <string name="terms_notice_item_refund">• Full refund within 7 days of a payment or renewal; after that, refund for the remaining period on cancellation (no penalty)</string>
-    <string name="settings_location_withdraw_message_map">Withdraw consent to showing your current location on the map? Your current location will no longer be shown, and the location usage history for this feature will be deleted from this device and the Company’s server.</string>
-    <string name="settings_location_withdraw_message_weather">Withdraw consent to weather and sunrise/sunset for your current location? These will switch to the map center, and the location usage history for this feature (including server records) and the last location stored on this device will be deleted.</string>
+    <string name="settings_location_withdraw_message_map">Withdraw consent to show your current location on the map? We’ll turn off the display of your current location and delete this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
+    <string name="settings_location_withdraw_message_weather">Withdraw consent to weather and sunrise/sunset for your current location? Weather and sunrise/sunset may switch to the map center or not appear. You may not receive sunrise/sunset alerts until new ones are scheduled. We’ll delete your location saved for this feature and this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
     <string name="location_usage_request_contact">For location data requests (access, correction, withdrawal): support@sciencefiction.co.kr</string>
 </resources>

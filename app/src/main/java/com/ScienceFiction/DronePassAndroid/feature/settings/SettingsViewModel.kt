@@ -10,29 +10,27 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ScienceFiction.DronePassAndroid.BuildConfig
 import com.ScienceFiction.DronePassAndroid.core.data.NotificationPreferenceKeys
-import com.ScienceFiction.DronePassAndroid.core.data.UserLocationKeys
+import com.ScienceFiction.DronePassAndroid.core.data.anySunAlarmEnabled
+import com.ScienceFiction.DronePassAndroid.core.data.removeSunAlarmLocation
+import com.ScienceFiction.DronePassAndroid.core.data.saveSunAlarmLocationIfAllowed
 import com.ScienceFiction.DronePassAndroid.core.data.repository.DroneRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.KpIndexRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.ShapeRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.SketchRepository
-import com.ScienceFiction.DronePassAndroid.core.data.repository.WeatherRepository
 import com.ScienceFiction.DronePassAndroid.core.data.sync.RealtimeSyncManager
 import com.ScienceFiction.DronePassAndroid.core.data.storedEndDateAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.data.storedSunriseAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.data.storedSunsetAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationReader
 import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationResult
-import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.weatherGridCoordinate
-import com.ScienceFiction.DronePassAndroid.core.location.LocationConsentRepository
-import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
 import com.ScienceFiction.DronePassAndroid.core.location.LocationRecipient
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsage
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsagePurpose
-import com.ScienceFiction.DronePassAndroid.core.location.MapCenterStore
 import com.ScienceFiction.DronePassAndroid.feature.auth.AuthRepository
 import com.ScienceFiction.DronePassAndroid.feature.auth.AuthState
 import com.ScienceFiction.DronePassAndroid.feature.auth.authStateFor
 import com.ScienceFiction.DronePassAndroid.service.FcmService
+import com.ScienceFiction.DronePassAndroid.service.NotificationScheduleRestorer
 import com.ScienceFiction.DronePassAndroid.service.NotificationScheduler
 import com.ScienceFiction.DronePassAndroid.service.buildEndDateAlarmReconcilePlan
 import com.google.firebase.auth.FirebaseAuth
@@ -56,14 +54,12 @@ class SettingsViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val firebaseAuth: FirebaseAuth,
     private val notificationScheduler: NotificationScheduler,
-    private val weatherRepository: WeatherRepository,
+    private val notificationScheduleRestorer: NotificationScheduleRestorer,
     private val shapeRepository: ShapeRepository,
     private val droneRepository: DroneRepository,
     private val sketchRepository: SketchRepository,
     private val firestore: FirebaseFirestore,
     private val deviceLocationReader: DeviceLocationReader,
-    private val locationConsentRepository: LocationConsentRepository,
-    private val mapCenterStore: MapCenterStore,
     private val realtimeSyncManager: RealtimeSyncManager,
     private val kpIndexRepository: KpIndexRepository,
     val subscriptionManager: com.ScienceFiction.DronePassAndroid.subscription.SubscriptionManager,
@@ -252,11 +248,13 @@ class SettingsViewModel @Inject constructor(
             dataStore.edit { preferences ->
                 preferences[NotificationPreferenceKeys.SUNRISE_ALARM_ENABLED] = value
                 preferences.remove(NotificationPreferenceKeys.LEGACY_SUNRISE_ALARM_ENABLED)
+                // 일출·일몰 알림을 모두 끄면 알림용으로 남긴 기기 위치도 지운다.
+                if (!anySunAlarmEnabled(preferences)) preferences.removeSunAlarmLocation()
             }
             if (value) {
                 rescheduleEnabledSunAlarms()
             } else {
-                notificationScheduler.cancelSunriseAlarms()
+                notificationScheduleRestorer.cancelSunriseAlarms()
             }
         }
     }
@@ -269,50 +267,33 @@ class SettingsViewModel @Inject constructor(
             dataStore.edit { preferences ->
                 preferences[NotificationPreferenceKeys.SUNSET_ALARM_ENABLED] = value
                 preferences.remove(NotificationPreferenceKeys.LEGACY_SUNSET_ALARM_ENABLED)
+                if (!anySunAlarmEnabled(preferences)) preferences.removeSunAlarmLocation()
             }
             if (value) {
                 rescheduleEnabledSunAlarms()
             } else {
-                notificationScheduler.cancelSunsetAlarms()
+                notificationScheduleRestorer.cancelSunsetAlarms()
             }
         }
     }
 
     /**
-     * 일출·일몰 알림의 기준 위치.
-     * 위치 동의가 있으면 기기 위치를 읽고(읽을 수 없으면 iOS처럼 예약을 건너뛰도록 null),
-     * 없으면 기기 위치를 읽지 않고 마지막으로 본 지도 중심을 쓴다.
+     * 알림을 켤 때의 기기 위치. 날씨·일출/일몰 동의(P2)와 권한으로 읽지 못하면 null(iOS처럼 예약을 건너뜀).
+     * 알림 기준이 내 위치일 때만 부른다. 지도 중심 기준은 [NotificationScheduleRestorer] 가 저장된 새 중심으로 정한다.
      */
-    private suspend fun getSunAlarmLocationOrNull(): Pair<Double, Double>? {
+    private suspend fun readSunAlarmDeviceLocationOrNull(): Pair<Double, Double>? {
         // 이 위치로 날씨(일출·일몰 시각)를 받으므로 제공받는 자는 회사 서버 경유 WeatherKit 이다.
         val result = deviceLocationReader.read(
             LocationUsage(LocationUsagePurpose.SUNRISE_ALERT, LocationRecipient.WEATHERKIT_VIA_SERVER),
         )
-        val resolved = when (result) {
-            is DeviceLocationResult.Available -> result.location.latitude to result.location.longitude
-            // 동의가 없거나 OS 권한을 끈 경우(일시 중지)는 지도 중심으로 대체한다.
-            DeviceLocationResult.NotAllowed,
-            DeviceLocationResult.PermissionDenied -> {
-                val center = mapCenterStore.weatherBasisCenter()
-                return center.latitude to center.longitude
-            }
-            DeviceLocationResult.Unavailable -> {
-                Log.w(TAG, "위치 조회 실패, 일출/일몰 알림 예약 건너뜀: $result")
-                null
-            }
+        val location = (result as? DeviceLocationResult.Available)?.location ?: run {
+            Log.w(TAG, "위치 조회 실패, 일출/일몰 알림 예약 건너뜀: $result")
+            return null
         }
-
-        // 위치 캐시 갱신 (BootCompletedReceiver 가 재부팅 후 사용). 읽는 도중 철회됐다면 남기지 않는다.
-        if (resolved != null && locationConsentRepository.isAllowed(LocationPurpose.WEATHER_AND_SUN)) {
-            runCatching {
-                dataStore.edit { prefs ->
-                    prefs[UserLocationKeys.KEY_LAST_LATITUDE] = weatherGridCoordinate(resolved.first)
-                    prefs[UserLocationKeys.KEY_LAST_LONGITUDE] = weatherGridCoordinate(resolved.second)
-                }
-            }.onFailure { Log.w(TAG, "위치 캐시 갱신 실패", it) }
-        }
-
-        return resolved
+        // 위치 캐시 갱신 (BootCompletedReceiver 가 재부팅 후 사용). 같은 편집에서 동의와 켜진 알림을 다시 확인한다.
+        runCatching { dataStore.saveSunAlarmLocationIfAllowed(location.latitude, location.longitude) }
+            .onFailure { Log.w(TAG, "위치 캐시 갱신 실패", it) }
+        return location.latitude to location.longitude
     }
 
     /**
@@ -320,33 +301,10 @@ class SettingsViewModel @Inject constructor(
      * 일출/일몰 중 하나를 ON으로 바꿀 때 현재 켜져 있는 두 알림을 같은 날씨 snapshot으로 재예약한다.
      */
     private suspend fun rescheduleEnabledSunAlarms() {
-        val preferences = dataStore.data.first()
-        val targets = enabledSunAlarmTargetsForReschedule(
-            sunriseAlarmEnabled = storedSunriseAlarmEnabled(preferences),
-            sunsetAlarmEnabled = storedSunsetAlarmEnabled(preferences),
+        notificationScheduleRestorer.rescheduleSunAlarms(
+            reason = "settings_toggle",
+            freshDeviceLocation = ::readSunAlarmDeviceLocationOrNull,
         )
-        if (!targets.hasAnyEnabled) return
-
-        val location = getSunAlarmLocationOrNull() ?: return
-        val (lat, lon) = location
-        val weatherData = try {
-            weatherRepository.fetchWeather(lat, lon).getOrNull()
-        } catch (e: Exception) {
-            null
-        }
-
-        if (targets.sunrise) {
-            notificationScheduler.scheduleSunriseAlarms(
-                sunriseTimeStrings = weatherData?.sunriseTimes,
-                utcOffsetSeconds = weatherData?.utcOffsetSeconds,
-            )
-        }
-        if (targets.sunset) {
-            notificationScheduler.scheduleSunsetAlarms(
-                sunsetTimeStrings = weatherData?.sunsetTimes,
-                utcOffsetSeconds = weatherData?.utcOffsetSeconds,
-            )
-        }
     }
 
     /**
