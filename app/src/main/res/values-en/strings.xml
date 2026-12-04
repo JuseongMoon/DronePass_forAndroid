@@ -918,6 +918,9 @@
     <string name="settings_section_location">Location Data</string>
     <string name="settings_location_withdraw">Withdraw</string>
     <string name="settings_location_os_hint">You can also turn off location permission in your device settings.</string>
+    <!-- D-113: fixed descriptions under the two Settings switches (approved copy, do not edit) -->
+    <string name="settings_location_desc_map">When on, your current location is shown on the map, and the map moves to it when you open the app. When off, it isn’t shown.\nIn this version, while this is on, weather and sunrise/sunset for the area you’re viewing on the map aren’t shown and sunrise/sunset alerts for that area aren’t scheduled, even if location access is off on your device. This continues after you turn it off until the app restarts.</string>
+    <string name="settings_location_desc_weather">When on, weather and sunrise/sunset are shown for your device’s current location, and sunrise/sunset alerts are scheduled for it.\nWhen off, or when location access is off on your device, your current location isn’t used, and weather and sunrise/sunset are shown for the area you’re viewing on the map. In this version, they aren’t shown while ‘Show my current location on the map’ is on. Sunrise/sunset alerts may not arrive until new ones are scheduled.</string>
     <string name="settings_location_open_settings">Open Settings</string>
     <string name="settings_location_history">Location Usage History</string>
     <string name="settings_location_history_empty">No records in the last 6 months.</string>

@@ -450,6 +450,8 @@ private fun SettingsMainContent(
                         }
                     },
                 )
+                // 켜고 끄면 달라지는 점(D-113). 상태와 관계없이 늘 같은 문장을 보조 글자로만 보여 준다.
+                SubscriptionCaptionRow(stringResource(R.string.settings_location_desc_map))
                 InsetGroupedDivider()
                 InsetGroupedToggleRow(
                     title = stringResource(R.string.location_consent_item_weather),
@@ -462,6 +464,7 @@ private fun SettingsMainContent(
                         }
                     },
                 )
+                SubscriptionCaptionRow(stringResource(R.string.settings_location_desc_weather))
                 InsetGroupedDivider()
                 InsetGroupedRow(
                     title = stringResource(R.string.settings_location_history),
