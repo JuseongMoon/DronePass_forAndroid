@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.ScienceFiction.DronePassAndroid.core.data.anySunAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.data.removeSunAlarmLocationIfAlarmsOff
+import com.ScienceFiction.DronePassAndroid.core.data.saveSunAlarmLocationIfAllowed
 import com.ScienceFiction.DronePassAndroid.core.data.repository.ShapeRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.WeatherRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.WeatherRequestUse
@@ -15,6 +16,8 @@ import com.ScienceFiction.DronePassAndroid.core.data.storedSunAlarmLocation
 import com.ScienceFiction.DronePassAndroid.core.data.storedSunriseAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.data.storedSunsetAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.legal.LOCATION_TERMS_VERSION
+import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationReader
+import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationResult
 import com.ScienceFiction.DronePassAndroid.core.location.LocationConsentRepository
 import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
 import com.ScienceFiction.DronePassAndroid.core.location.LocationRecipient
@@ -80,6 +83,7 @@ class NotificationScheduleRestorer @Inject constructor(
     private val locationConsentRepository: LocationConsentRepository,
     private val mapCenterStore: MapCenterStore,
     private val requestGuard: WeatherRequestGuard,
+    private val deviceLocationReader: DeviceLocationReader,
     @ApplicationContext private val appContext: Context,
 ) {
     companion object {
@@ -204,6 +208,40 @@ class NotificationScheduleRestorer @Inject constructor(
             }
         }
         scheduleSunAlarms(basis, weatherData, epoch, mapCenter)
+    }
+
+    /**
+     * 일출·일몰 알림을 새로 받아 예약한다. 기준이 내 위치면 기기 위치를 새로 읽어 쓴다.
+     *
+     * 3.6.8(D-117): 화면 날씨는 늘 지도 중심이라 화면 응답으로는 내 위치 기준 알림을 다시 예약하지 않는다.
+     * 그래서 앱이 앞에 올 때·동의나 권한이 바뀔 때·알림을 켤 때 이 함수로 따로 받는다.
+     *
+     * @param deviceOnly true 면 기준이 내 위치일 때만 한다(지도 중심 기준은 화면 응답이 예약한다).
+     */
+    suspend fun refreshSunAlarms(reason: String, deviceOnly: Boolean = false) {
+        if (deviceOnly) {
+            val basis = (reconcileSunAlarms() as? SunAlarmBasisResolution.Known)?.basis
+            if (basis != SunAlarmBasis.DEVICE) return
+        }
+        rescheduleSunAlarms(reason, freshDeviceLocation = ::readFreshSunAlarmDeviceLocation)
+    }
+
+    /**
+     * 알림용 기기 위치를 새로 읽는다. 날씨·일출/일몰 동의(P2)와 권한으로 읽지 못하면 null(예약을 건너뛴다).
+     * 읽으면 알림용 위치 캐시(0.01°)를 갱신한다. 같은 편집에서 동의와 켜진 알림을 다시 확인한다.
+     */
+    private suspend fun readFreshSunAlarmDeviceLocation(): Pair<Double, Double>? {
+        // 이 위치로 날씨(일출·일몰 시각)를 받으므로 제공받는 자는 회사 서버 경유 WeatherKit 이다.
+        val result = deviceLocationReader.read(
+            LocationUsage(LocationUsagePurpose.SUNRISE_ALERT, LocationRecipient.WEATHERKIT_VIA_SERVER),
+        )
+        val location = (result as? DeviceLocationResult.Available)?.location ?: run {
+            Log.w(TAG, "위치 조회 실패, 일출/일몰 알림 예약 건너뜀: $result")
+            return null
+        }
+        runCatching { dataStore.saveSunAlarmLocationIfAllowed(location.latitude, location.longitude) }
+            .onFailure { Log.w(TAG, "위치 캐시 갱신 실패", it) }
+        return location.latitude to location.longitude
     }
 
     /** 일출 알림을 끈다(설정을 저장한 뒤 부른다). */

@@ -12,7 +12,6 @@ import com.ScienceFiction.DronePassAndroid.BuildConfig
 import com.ScienceFiction.DronePassAndroid.core.data.NotificationPreferenceKeys
 import com.ScienceFiction.DronePassAndroid.core.data.anySunAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.data.removeSunAlarmLocation
-import com.ScienceFiction.DronePassAndroid.core.data.saveSunAlarmLocationIfAllowed
 import com.ScienceFiction.DronePassAndroid.core.data.repository.DroneRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.KpIndexRepository
 import com.ScienceFiction.DronePassAndroid.core.data.repository.ShapeRepository
@@ -21,11 +20,6 @@ import com.ScienceFiction.DronePassAndroid.core.data.sync.RealtimeSyncManager
 import com.ScienceFiction.DronePassAndroid.core.data.storedEndDateAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.data.storedSunriseAlarmEnabled
 import com.ScienceFiction.DronePassAndroid.core.data.storedSunsetAlarmEnabled
-import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationReader
-import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationResult
-import com.ScienceFiction.DronePassAndroid.core.location.LocationRecipient
-import com.ScienceFiction.DronePassAndroid.core.location.LocationUsage
-import com.ScienceFiction.DronePassAndroid.core.location.LocationUsagePurpose
 import com.ScienceFiction.DronePassAndroid.feature.auth.AuthRepository
 import com.ScienceFiction.DronePassAndroid.feature.auth.AuthState
 import com.ScienceFiction.DronePassAndroid.feature.auth.authStateFor
@@ -59,7 +53,6 @@ class SettingsViewModel @Inject constructor(
     private val droneRepository: DroneRepository,
     private val sketchRepository: SketchRepository,
     private val firestore: FirebaseFirestore,
-    private val deviceLocationReader: DeviceLocationReader,
     private val realtimeSyncManager: RealtimeSyncManager,
     private val kpIndexRepository: KpIndexRepository,
     val subscriptionManager: com.ScienceFiction.DronePassAndroid.subscription.SubscriptionManager,
@@ -278,33 +271,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * 알림을 켤 때의 기기 위치. 날씨·일출/일몰 동의(P2)와 권한으로 읽지 못하면 null(iOS처럼 예약을 건너뜀).
-     * 알림 기준이 내 위치일 때만 부른다. 지도 중심 기준은 [NotificationScheduleRestorer] 가 저장된 새 중심으로 정한다.
-     */
-    private suspend fun readSunAlarmDeviceLocationOrNull(): Pair<Double, Double>? {
-        // 이 위치로 날씨(일출·일몰 시각)를 받으므로 제공받는 자는 회사 서버 경유 WeatherKit 이다.
-        val result = deviceLocationReader.read(
-            LocationUsage(LocationUsagePurpose.SUNRISE_ALERT, LocationRecipient.WEATHERKIT_VIA_SERVER),
-        )
-        val location = (result as? DeviceLocationResult.Available)?.location ?: run {
-            Log.w(TAG, "위치 조회 실패, 일출/일몰 알림 예약 건너뜀: $result")
-            return null
-        }
-        // 위치 캐시 갱신 (BootCompletedReceiver 가 재부팅 후 사용). 같은 편집에서 동의와 켜진 알림을 다시 확인한다.
-        runCatching { dataStore.saveSunAlarmLocationIfAllowed(location.latitude, location.longitude) }
-            .onFailure { Log.w(TAG, "위치 캐시 갱신 실패", it) }
-        return location.latitude to location.longitude
-    }
-
-    /**
      * iOS `SettingManager.scheduleSunriseSunsetAlarms` 정합.
      * 일출/일몰 중 하나를 ON으로 바꿀 때 현재 켜져 있는 두 알림을 같은 날씨 snapshot으로 재예약한다.
      */
     private suspend fun rescheduleEnabledSunAlarms() {
-        notificationScheduleRestorer.rescheduleSunAlarms(
-            reason = "settings_toggle",
-            freshDeviceLocation = ::readSunAlarmDeviceLocationOrNull,
-        )
+        // 내 위치 기준이면 기기 위치를 새로 읽는다(iOS처럼 읽지 못하면 예약을 건너뛴다).
+        notificationScheduleRestorer.refreshSunAlarms(reason = "settings_toggle")
     }
 
     /**

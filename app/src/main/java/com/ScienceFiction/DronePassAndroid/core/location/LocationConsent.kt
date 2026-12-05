@@ -66,11 +66,18 @@ internal object LocationConsentKeys {
     val PENDING_SERVER_DELETES = stringSetPreferencesKey("location_usage_pending_deletes")
 
     /**
-     * 현재 위치 표시(P1)가 허용된 적 없는 프로세스에서 이용자가 옮긴 마지막 지도 중심(3.6.7부터).
-     * P1을 허용하면 지운다.
+     * 이용자가 손이나 도형으로 옮긴 마지막 지도 중심(3.6.7부터). 3.6.7은 P1을 허용하면 지웠고,
+     * 3.6.8(D-115)부터는 P1과 관계없이 남긴다.
      */
     val MAP_CENTER_LATITUDE = doublePreferencesKey("map_center_v2_latitude")
     val MAP_CENTER_LONGITUDE = doublePreferencesKey("map_center_v2_longitude")
+
+    /**
+     * '내 위치' 버튼으로 옮긴 마지막 지도 중심(3.6.8부터). 출처를 구분하려고 손·도형 중심과 따로 둔다.
+     * 손·도형으로 다시 옮기면 지운다. 정책에 따라 P2나 권한이 꺼지면 지운다.
+     */
+    val BUTTON_MAP_CENTER_LATITUDE = doublePreferencesKey("map_center_button_v1_latitude")
+    val BUTTON_MAP_CENTER_LONGITUDE = doublePreferencesKey("map_center_button_v1_longitude")
 
     /**
      * 3.6.6까지의 마지막 지도 중심. 핀치·회전 뒤 기기 위치와 같은 중심이 들어갔을 수 있어 읽지 않고 실행할 때 지운다.

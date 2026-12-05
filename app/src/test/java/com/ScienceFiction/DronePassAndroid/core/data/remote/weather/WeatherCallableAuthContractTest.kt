@@ -93,8 +93,8 @@ class WeatherCallableAuthContractTest {
 
     @Test
     fun `cached sun alarm locations are rounded to the weather grid`() {
-        // 3.6.7: 두 화면 모두 같은 함수(saveSunAlarmLocationIfAllowed)로 남긴다.
-        for (path in listOf("feature/weather/WeatherViewModel.kt", "feature/settings/SettingsViewModel.kt")) {
+        // 3.6.8(D-117): 화면 날씨는 지도 중심이라 알림용 기기 위치는 알림 복구 담당만 남긴다(같은 함수 saveSunAlarmLocationIfAllowed).
+        for (path in listOf("service/NotificationScheduleRestorer.kt")) {
             assertTrue(path, File("$root/$path").readText().contains("saveSunAlarmLocationIfAllowed("))
         }
         for (path in listOf("core/data/UserLocationKeys.kt")) {

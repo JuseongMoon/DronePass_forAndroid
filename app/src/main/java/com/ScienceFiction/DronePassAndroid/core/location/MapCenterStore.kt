@@ -1,15 +1,21 @@
 package com.ScienceFiction.DronePassAndroid.core.location
 
+import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import com.ScienceFiction.DronePassAndroid.core.legal.LOCATION_TERMS_VERSION
 import com.ScienceFiction.DronePassAndroid.domain.model.Coordinate
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sqrt
 
 /**
  * 앱이 정한 첫 지도 위치(광화문). 지도를 만들 때의 위치([com.ScienceFiction.DronePassAndroid.feature.map.MapDefaultSeoulLatitude])와
@@ -31,6 +37,71 @@ internal fun storedMapCenter(preferences: Preferences): Coordinate? {
     val longitude = preferences[LocationConsentKeys.MAP_CENTER_LONGITUDE] ?: return null
     if (!latitude.isFinite() || !longitude.isFinite()) return null
     return Coordinate(latitude, longitude)
+}
+
+/** '내 위치' 버튼으로 옮긴 중심(손·도형 중심과 따로 저장한다). */
+internal fun storedLocationButtonCenter(preferences: Preferences): Coordinate? {
+    val latitude = preferences[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE] ?: return null
+    val longitude = preferences[LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE] ?: return null
+    if (!latitude.isFinite() || !longitude.isFinite()) return null
+    return Coordinate(latitude, longitude)
+}
+
+internal fun MutablePreferences.removeLocationButtonCenter() {
+    remove(LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE)
+    remove(LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE)
+}
+
+/** 지도 중심이 정해진 방법. 버튼 출처는 기기 위치에서 왔으므로 따로 표시해 저장한다. */
+enum class MapCenterOrigin {
+    /** 손으로 옮기거나 도형으로 옮긴 중심 */
+    USER,
+
+    /** '내 위치' 버튼으로 옮긴 중심(기기 위치) */
+    LOCATION_BUTTON,
+}
+
+/** '내 위치' 버튼으로 옮긴 뒤 이 거리 안에서 핀치·회전한 중심은 버튼 출처로 본다(날씨 격자 0.01°와 비슷한 크기). */
+internal const val LOCATION_BUTTON_NEAR_METERS = 1_000.0
+
+internal fun isNearLocationButtonCenter(center: Coordinate, buttonCenter: Coordinate): Boolean {
+    val metersPerDegree = 111_320.0
+    val dy = (center.latitude - buttonCenter.latitude) * metersPerDegree
+    val dx = (center.longitude - buttonCenter.longitude) * metersPerDegree *
+        cos(Math.toRadians((center.latitude + buttonCenter.latitude) / 2))
+    return sqrt(dx * dx + dy * dy) < LOCATION_BUTTON_NEAR_METERS
+}
+
+/** '내 위치' 버튼을 보일 대상. */
+enum class LocationButtonVisibility {
+    /** 늘 보인다. P1과 권한이 있으면 옮기고, 없으면 누를 때 안내한다(D-115 나안). */
+    ALWAYS,
+
+    /** P1·P2 동의와 권한이 모두 있을 때만 보인다(가1안). */
+    WEATHER_CONSENT_ONLY,
+}
+
+/**
+ * '내 위치' 버튼과 버튼으로 옮긴 중심의 정책. 대표 결정(가1·가·나) 전이라 설정값으로 바꿀 수 있게 둔다.
+ * 지금은 나안(D-115 그대로): 버튼은 늘 보이고, 버튼으로 옮긴 중심도 P2 없이 기준으로 쓴다.
+ *
+ * @property buttonCenterNeedsWeatherConsent true(가1·가안)면 버튼으로 옮긴 중심은 P2 동의와 권한이 있을 때만
+ *   기준으로 쓰고, 그렇지 않으면 지워서 직전의 손·도형 중심(없으면 광화문)으로 돌아간다.
+ */
+@Singleton
+class LocationButtonPolicy(
+    val visibility: LocationButtonVisibility,
+    val buttonCenterNeedsWeatherConsent: Boolean,
+) {
+    @Inject constructor() : this(LocationButtonVisibility.ALWAYS, buttonCenterNeedsWeatherConsent = false)
+}
+
+/** OS 위치 권한. 시험에서는 고정값으로 바꾼다. */
+@Singleton
+class LocationPermissionStatus(private val check: () -> Boolean) {
+    @Inject constructor(@ApplicationContext context: Context) : this({ hasLocationPermission(context) })
+
+    fun isGranted(): Boolean = check()
 }
 
 /**
@@ -56,14 +127,18 @@ class MapCenterBlock @Inject constructor() {
  *
  * 3.6.8(D-115): 앱은 카메라를 스스로 기기 위치로 옮기지 않는다(앱을 열 때·동의나 권한을 받은 직후 이동 없음).
  * 그래서 지도 중심은 늘 이용자가 옮긴 곳이다. 손으로 옮긴 경우, 도형으로 옮긴 경우, '내 위치' 버튼을 눌러 옮긴 경우를
- * 모두 같이 저장하고, P1 동의와 관계없이 날씨·일출/일몰·알림의 기준으로 쓴다.
+ * 모두 기준으로 쓴다(P1 동의와 관계없음). 버튼으로 옮긴 중심은 출처를 표시해 손·도형 중심과 따로 저장한다.
+ * [LocationButtonPolicy.buttonCenterNeedsWeatherConsent] 면 P2 동의와 권한이 없을 때 버튼 중심을 쓰지 않고 지운다.
  */
 @Singleton
 class MapCenterStore @Inject constructor(
     private val dataStore: DataStore<Preferences>,
     private val block: MapCenterBlock,
+    private val permission: LocationPermissionStatus = LocationPermissionStatus { false },
+    private val policy: LocationButtonPolicy = LocationButtonPolicy(),
 ) {
     @Volatile private var liveCenter: Coordinate? = null
+    @Volatile private var liveOrigin: MapCenterOrigin = MapCenterOrigin.USER
 
     val isBlocked: Boolean
         get() = block.isBlocked
@@ -74,7 +149,10 @@ class MapCenterStore @Inject constructor(
         liveCenter = null
     }
 
-    /** 지금 지도 중심을 쓸 수 있으면 그때 읽은 설정을 돌려준다. 막혔거나 읽지 못하면 null. */
+    /**
+     * 지금 지도 중심을 쓸 수 있으면 그때 읽은 설정을 돌려준다. 막혔거나 읽지 못하면 null.
+     * 정책상 버튼 중심을 쓸 수 없으면(가1·가안에서 P2나 권한이 꺼짐) 버튼 중심을 지운 설정을 돌려준다.
+     */
     private suspend fun usablePreferences(): Preferences? {
         if (block.isBlocked) return null
         val preferences = try {
@@ -83,8 +161,28 @@ class MapCenterStore @Inject constructor(
             blockForUnreadableSettings()
             return null
         }
-        return preferences.takeUnless { block.isBlocked }
+        if (block.isBlocked) return null
+        if (isLocationButtonCenterUsable(preferences)) return preferences
+        if (liveOrigin == MapCenterOrigin.LOCATION_BUTTON) liveCenter = null
+        if (storedLocationButtonCenter(preferences) == null) return preferences
+        return try {
+            dataStore.edit { it.removeLocationButtonCenter() }
+        } catch (e: IOException) {
+            blockForUnreadableSettings()
+            null
+        }?.takeUnless { block.isBlocked }
     }
+
+    /** 버튼으로 옮긴 중심을 기준으로 써도 되는지(정책과 P2 동의·권한). */
+    private fun isLocationButtonCenterUsable(preferences: Preferences): Boolean =
+        !policy.buttonCenterNeedsWeatherConsent || (
+            isLocationPurposeAllowed(storedLocationConsent(preferences), LocationPurpose.WEATHER_AND_SUN, LOCATION_TERMS_VERSION) &&
+                permission.isGranted()
+            )
+
+    /** 저장된 기준 중심: 버튼 중심이 있으면 그것, 아니면 손·도형 중심. */
+    private fun storedBasisCenter(preferences: Preferences): Coordinate? =
+        storedLocationButtonCenter(preferences) ?: storedMapCenter(preferences)
 
     /** 날씨 요청을 보내기 직전에 지도 중심을 써도 되는지. */
     suspend fun isUsable(): Boolean = usablePreferences() != null
@@ -93,16 +191,34 @@ class MapCenterStore @Inject constructor(
      * 지도 카메라가 멈출 때 호출한다.
      * [movedFromAppStart] 가 false 면(앱이 정한 시작 위치에서 이용자가 아직 옮기지 않았으면) 화면에만 쓰고 저장하지 않는다.
      */
-    suspend fun onMapCenterChanged(center: Coordinate, movedFromAppStart: Boolean = true) {
-        usablePreferences() ?: return
+    suspend fun onMapCenterChanged(
+        center: Coordinate,
+        movedFromAppStart: Boolean = true,
+        origin: MapCenterOrigin = MapCenterOrigin.USER,
+    ) {
+        val current = usablePreferences() ?: return
+        // 정책상 쓸 수 없는 버튼 중심은 화면에도 저장에도 쓰지 않는다(직전 중심을 그대로 둔다).
+        if (origin == MapCenterOrigin.LOCATION_BUTTON && !isLocationButtonCenterUsable(current)) return
         liveCenter = center
+        liveOrigin = origin
         // 앱이 정한 시작 위치는 화면에만 쓴다. 지도 여백이 바뀌면 중심이 조금 밀리므로 값 비교만으로는 부족하다.
         if (!movedFromAppStart || isAppStartCenter(center)) return
         try {
             dataStore.edit { preferences ->
                 if (block.isBlocked) return@edit
-                preferences[LocationConsentKeys.MAP_CENTER_LATITUDE] = center.latitude
-                preferences[LocationConsentKeys.MAP_CENTER_LONGITUDE] = center.longitude
+                when (origin) {
+                    MapCenterOrigin.USER -> {
+                        preferences[LocationConsentKeys.MAP_CENTER_LATITUDE] = center.latitude
+                        preferences[LocationConsentKeys.MAP_CENTER_LONGITUDE] = center.longitude
+                        // 손·도형으로 옮기면 버튼 중심은 더 이상 기준이 아니다.
+                        preferences.removeLocationButtonCenter()
+                    }
+                    MapCenterOrigin.LOCATION_BUTTON -> {
+                        // 손·도형 중심은 남겨 둔다(버튼 중심을 지우면 그곳으로 돌아간다).
+                        preferences[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE] = center.latitude
+                        preferences[LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE] = center.longitude
+                    }
+                }
             }
         } catch (e: IOException) {
             blockForUnreadableSettings()
@@ -120,7 +236,7 @@ class MapCenterStore @Inject constructor(
      */
     suspend fun alarmBasisCenter(): Coordinate? {
         val preferences = usablePreferences() ?: return null
-        return storedMapCenter(preferences)?.takeUnless { block.isBlocked }
+        return storedBasisCenter(preferences)?.takeUnless { block.isBlocked }
     }
 
     /**
@@ -129,7 +245,7 @@ class MapCenterStore @Inject constructor(
      */
     suspend fun weatherBasisCenter(): Coordinate? {
         val preferences = usablePreferences() ?: return null
-        val center = liveCenter ?: storedMapCenter(preferences) ?: MapFallbackCenter
+        val center = liveCenter ?: storedBasisCenter(preferences) ?: MapFallbackCenter
         return center.takeUnless { block.isBlocked }
     }
 }

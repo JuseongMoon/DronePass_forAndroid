@@ -18,16 +18,16 @@ import com.ScienceFiction.DronePassAndroid.R
 import com.ScienceFiction.DronePassAndroid.feature.map.MapBottomContentPadding
 
 /**
- * 네이버 SDK 현재 위치 버튼(`navermap_map_controls_view`)과 같은 자리·모양: 왼쪽 10dp, 지도 콘텐츠 하단
- * 패딩 위 42dp, 52dp 아이콘. SDK 버튼은 위치 소스가 있어야 동작하므로, 위치 동의가 없을 때는 SDK 버튼을
- * 끄고 이 버튼을 둔다. 누를 때만 안내를 띄운다(반복 팝업 없음).
+ * '내 위치' 버튼. 네이버 SDK 현재 위치 버튼(`navermap_map_controls_view`)과 같은 자리·모양: 왼쪽 10dp, 지도 콘텐츠
+ * 하단 패딩 위 42dp, 52dp 아이콘. 3.6.8(D-115)부터 SDK 버튼(누를 때마다 따라가기·나침반 모드로 바뀜)은 쓰지 않고
+ * 늘 이 버튼을 둔다. 누를 때 한 번만 기기 위치로 옮기며, 동의나 권한이 없으면 누를 때만 안내한다(반복 팝업 없음).
  */
 internal val LocationConsentButtonStartPadding = 10.dp
 internal val LocationConsentButtonBottomPadding = MapBottomContentPadding + 42.dp
 internal val LocationConsentButtonSize = 52.dp
 
 @Composable
-internal fun LocationConsentRequiredButton(
+internal fun MyLocationButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

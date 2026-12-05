@@ -6,6 +6,11 @@ import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
 import com.ScienceFiction.DronePassAndroid.core.location.LocationRecipient
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsage
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsagePurpose
+import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationReader
+import com.ScienceFiction.DronePassAndroid.core.location.DeviceLocationResult
+import com.ScienceFiction.DronePassAndroid.core.location.LocationButtonPolicy
+import com.ScienceFiction.DronePassAndroid.core.location.LocationButtonVisibility
+import com.ScienceFiction.DronePassAndroid.core.location.MapCenterOrigin
 import com.ScienceFiction.DronePassAndroid.core.location.MapCenterStore
 import com.ScienceFiction.DronePassAndroid.core.location.MapFallbackCenter
 import android.content.Context
@@ -318,6 +323,8 @@ class MapViewModel @Inject constructor(
     private val subscriptionManager: SubscriptionManager,
     private val locationConsentRepository: LocationConsentRepository,
     private val mapCenterStore: MapCenterStore,
+    private val deviceLocationReader: DeviceLocationReader,
+    private val locationButtonPolicy: LocationButtonPolicy,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
     private var hasCheckedLegacyShapeMigration = false
@@ -1251,6 +1258,15 @@ class MapViewModel @Inject constructor(
         .map<Boolean, Boolean?> { it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** 날씨·일출/일몰(P2) 동의. '내 위치' 버튼을 보일 대상이 가1안일 때 쓴다. */
+    val weatherLocationAllowed: StateFlow<Boolean?> = locationConsentRepository.allowed(LocationPurpose.WEATHER_AND_SUN)
+        .map<Boolean, Boolean?> { it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** '내 위치' 버튼을 보일 대상(결정 전 설정값). */
+    val locationButtonVisibility: LocationButtonVisibility
+        get() = locationButtonPolicy.visibility
+
     /** 어느 목적이든 동의했는지. OS 위치 권한은 이때만 묻는다(날씨만 동의해도 권한이 필요하다). */
     val anyLocationPurposeAllowed: StateFlow<Boolean?> = locationConsentRepository.anyAllowed
         .map<Boolean, Boolean?> { it }
@@ -1267,11 +1283,35 @@ class MapViewModel @Inject constructor(
 
     /**
      * 카메라가 멈춘 지도 중심. 날씨·일출/일몰 동의(P2)와 권한이 없을 때 그 기준 위치가 된다.
-     * 이용자가 손·도형·'내 위치' 버튼으로 옮긴 중심이면 저장한다(D-115).
+     * 이용자가 손·도형·'내 위치' 버튼으로 옮긴 중심이면 저장한다(D-115). 버튼 출처는 [origin] 으로 구분한다.
      */
-    fun onMapCenterSettled(center: Coordinate, movedFromAppStart: Boolean) {
+    fun onMapCenterSettled(center: Coordinate, movedFromAppStart: Boolean, origin: MapCenterOrigin) {
         viewModelScope.launchCatchingStorageErrors {
-            mapCenterStore.onMapCenterChanged(center, movedFromAppStart)
+            mapCenterStore.onMapCenterChanged(center, movedFromAppStart, origin)
+        }
+    }
+
+    /**
+     * '내 위치' 버튼: 기기 위치를 한 번 읽어 카메라를 한 번만 옮긴다(D-115, 계속 따라가지 않는다).
+     * 현재 위치 표시(P1) 동의와 권한으로 읽고, 읽은 사실을 기록한다. 옮긴 중심은 이용자가 옮긴 것으로 저장된다.
+     * 위치를 받지 못하면 옮기지 않는다.
+     */
+    fun moveCameraToDeviceLocation() {
+        viewModelScope.launchCatchingStorageErrors {
+            val result = deviceLocationReader.read(
+                LocationUsage(LocationUsagePurpose.CURRENT_LOCATION_ON_MAP, LocationRecipient.NONE),
+            )
+            val location = (result as? DeviceLocationResult.Available)?.location ?: run {
+                Log.w(TAG, "내 위치로 옮기지 못함: $result")
+                return@launchCatchingStorageErrors
+            }
+            _cameraEvent.emit(
+                CameraEvent.MoveTo(
+                    coordinate = Coordinate(location.latitude, location.longitude),
+                    zoom = MapUserLocationZoomLevel,
+                    origin = MapCenterOrigin.LOCATION_BUTTON,
+                ),
+            )
         }
     }
 

@@ -203,14 +203,15 @@ class MapCenterBlockTest {
         val tracker = MapCameraMoveTracker()
         assertFalse(tracker.movedFromAppStart)
 
-        // 시작 위치로 옮기는 앱 이동, 지도 여백, 확대·축소 버튼은 시작 위치를 벗어난 것이 아니다.
+        // 시작 위치로 옮기는 앱 이동, 지도 여백, 확대·축소 버튼, SDK 추적 이동은 시작 위치를 벗어난 것이 아니다.
         tracker.onCameraChange(CameraUpdate.REASON_DEVELOPER)
         tracker.onCameraChange(CameraUpdate.REASON_CONTENT_PADDING)
         tracker.onCameraChange(CameraUpdate.REASON_CONTROL)
+        tracker.onCameraChange(CameraUpdate.REASON_LOCATION)
         assertFalse(tracker.movedFromAppStart)
 
         // 도형 포커스처럼 이용자 콘텐츠로 옮긴 이동
-        tracker.beforeContentMove()
+        tracker.beforeContentMove(chosen)
         assertTrue(tracker.movedFromAppStart)
 
         val gesture = MapCameraMoveTracker()
@@ -219,8 +220,114 @@ class MapCenterBlockTest {
 
         // '내 위치' 버튼으로 옮긴 경우도 이용자가 옮긴 것이다(D-115).
         val button = MapCameraMoveTracker()
-        button.onCameraChange(CameraUpdate.REASON_LOCATION)
+        button.beforeContentMove(chosen, MapCenterOrigin.LOCATION_BUTTON)
         assertTrue(button.movedFromAppStart)
+    }
+
+    @Test
+    fun `a shape move stores the shape coordinate instead of the offset camera center`() {
+        val tracker = MapCameraMoveTracker()
+        val offsetCamera = Coordinate(chosen.latitude - 0.004, chosen.longitude)
+
+        tracker.beforeContentMove(chosen)
+        assertEquals(chosen, tracker.settledCenter(offsetCamera))
+        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin(chosen))
+
+        // 확대·축소 버튼은 기준을 바꾸지 않는다.
+        tracker.onCameraChange(CameraUpdate.REASON_CONTROL)
+        assertEquals(chosen, tracker.settledCenter(offsetCamera))
+
+        // 손으로 다시 옮기면 카메라 중심이다.
+        tracker.onCameraChange(CameraUpdate.REASON_GESTURE)
+        assertEquals(other, tracker.settledCenter(other))
+    }
+
+    @Test
+    fun `a pinch near the location button center keeps the button origin and a far move does not`() {
+        val tracker = MapCameraMoveTracker()
+        tracker.beforeContentMove(chosen, MapCenterOrigin.LOCATION_BUTTON)
+        assertEquals(chosen, tracker.settledCenter(Coordinate(chosen.latitude - 0.004, chosen.longitude)))
+        assertEquals(MapCenterOrigin.LOCATION_BUTTON, tracker.settledOrigin(chosen))
+
+        // 핀치·회전으로 조금(약 300m) 밀린 중심은 여전히 버튼 출처다.
+        tracker.onCameraChange(CameraUpdate.REASON_GESTURE)
+        val pinched = Coordinate(chosen.latitude + 0.0027, chosen.longitude)
+        assertEquals(pinched, tracker.settledCenter(pinched))
+        assertEquals(MapCenterOrigin.LOCATION_BUTTON, tracker.settledOrigin(pinched))
+
+        // 멀리 옮기면 손으로 옮긴 중심이고, 다시 가까이 와도 손으로 옮긴 중심이다.
+        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin(other))
+        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin(pinched))
+        assertFalse(isNearLocationButtonCenter(Coordinate(chosen.latitude + 0.01, chosen.longitude), chosen))
+    }
+
+    @Test
+    fun `the location button center is stored apart and a hand move replaces it`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val process = Process(dataStore)
+        process.store.onMapCenterChanged(chosen)
+
+        process.store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+
+        // 나안(지금): 버튼 중심도 기준이다. 손·도형 중심은 남아 있다.
+        assertEquals(other, process.store.weatherBasisCenter())
+        assertEquals(other, process.store.alarmBasisCenter())
+        assertEquals(other, Process(dataStore).store.lastViewedCenter())
+        assertEquals(chosen.latitude, dataStore.data.first()[LocationConsentKeys.MAP_CENTER_LATITUDE]!!, 0.0)
+
+        // 손으로 옮기면 버튼 중심은 지운다.
+        val moved = Coordinate(36.35, 127.38)
+        process.store.onMapCenterChanged(moved)
+        assertNull(dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+        assertEquals(moved, process.store.alarmBasisCenter())
+    }
+
+    @Test
+    fun `with the consent policy a button center is used only with P2 and permission and is cleared otherwise`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        var granted = true
+        val policy = LocationButtonPolicy(LocationButtonVisibility.WEATHER_CONSENT_ONLY, buttonCenterNeedsWeatherConsent = true)
+        val consent = LocationConsentRepository(dataStore)
+        val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }, policy)
+        store.onMapCenterChanged(chosen)
+
+        // P2가 없으면 버튼 중심은 쓰지도 저장하지도 않는다.
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
+        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+        assertEquals(chosen, store.weatherBasisCenter())
+        assertNull(dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+
+        // P2와 권한이 있으면 쓴다.
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+        assertEquals(other, store.weatherBasisCenter())
+        assertEquals(other, store.alarmBasisCenter())
+
+        // 권한을 끄면 버튼 중심을 지우고 직전의 손·도형 중심으로 돌아간다.
+        granted = false
+        assertEquals(chosen, store.weatherBasisCenter())
+        assertEquals(chosen, store.alarmBasisCenter())
+        assertNull(dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+
+        // P2를 철회해도 같다. 손·도형 중심이 없으면 광화문이다.
+        granted = true
+        val fresh = testPreferencesDataStore(folder.newFolder())
+        val freshConsent = LocationConsentRepository(fresh)
+        val freshStore = MapCenterStore(fresh, MapCenterBlock(), LocationPermissionStatus { true }, policy)
+        freshConsent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        freshStore.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+        assertEquals(other, freshStore.alarmBasisCenter())
+        freshConsent.withdraw(LocationPurpose.WEATHER_AND_SUN)
+        assertNull(freshStore.alarmBasisCenter())
+        assertEquals(MapFallbackCenter, freshStore.weatherBasisCenter())
+        assertNull(fresh.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+    }
+
+    @Test
+    fun `the default policy keeps the D-115 behavior`() {
+        val policy = LocationButtonPolicy()
+        assertEquals(LocationButtonVisibility.ALWAYS, policy.visibility)
+        assertFalse(policy.buttonCenterNeedsWeatherConsent)
     }
 
     @Test
@@ -247,6 +354,8 @@ class MapCenterBlockTest {
             "getFusedLocationProviderClient",
             "LocationTrackingMode.Follow",
             "LocationTrackingMode.Face",
+            // SDK '내 위치' 버튼(누를 때마다 따라가기·나침반 모드)은 켜지 않는다.
+            "isLocationButtonEnabled = true",
         )
         sources.forEach { (name, text) ->
             forbidden.forEach { token -> assertFalse("$name: $token", text.contains(token)) }
@@ -259,6 +368,24 @@ class MapCenterBlockTest {
         val initial = screen.substringAfter("var initialCameraResolved").substringBefore("LaunchedEffect(locationUsable")
         assertTrue(initial.contains("viewModel.initialMapCenter()"))
         assertFalse(initial.contains("locationAllowed"))
+        // '내 위치' 버튼은 기기 위치를 한 번 읽어 한 번만 옮긴다.
+        val viewModel = requireNotNull(sources["MapViewModel.kt"])
+        val buttonMove = viewModel.substringAfter("fun moveCameraToDeviceLocation()").substringBefore("\n    }\n")
+        assertTrue(buttonMove.contains("deviceLocationReader.read("))
+        assertTrue(buttonMove.contains("MapCenterOrigin.LOCATION_BUTTON"))
+    }
+
+    /** D-117: 화면 날씨·일출/일몰은 위치 동의와 관계없이 지도 중심이다. 화면은 기기 위치를 읽지 않는다. */
+    @Test
+    fun `the weather screen never reads the device location`() {
+        val root = listOf("src/main/java", "app/src/main/java")
+            .map { java.io.File(java.io.File(requireNotNull(System.getProperty("user.dir"))), it) }
+            .first { it.isDirectory }
+        val weather = java.io.File(root, "com/ScienceFiction/DronePassAndroid/feature/weather/WeatherViewModel.kt").readText()
+        assertFalse(weather.contains("DeviceLocationReader"))
+        assertFalse(weather.contains("WeatherRequestSource.DEVICE"))
+        val fetch = weather.substringAfter("private suspend fun fetchCurrentLocationAndWeather").substringBefore("\n    }\n")
+        assertTrue(fetch.contains("mapCenterStore.weatherBasisCenter()"))
     }
 
     private class FailingDataStore : DataStore<Preferences> {
