@@ -156,13 +156,6 @@ class WeatherViewModel @Inject constructor(
                 fetchCurrentLocationAndWeather()
             }
         }
-        // 현재 위치 표시(P1)를 허용하면 지도 중심을 쓸 수 없게 되므로 기준을 다시 정한다.
-        viewModelScope.launchCatchingStorageErrors {
-            locationConsentRepository.allowed(LocationPurpose.CURRENT_LOCATION).drop(1).collect {
-                weatherRepository.invalidateCache()
-                fetchCurrentLocationAndWeather()
-            }
-        }
     }
 
     /**
@@ -256,7 +249,7 @@ class WeatherViewModel @Inject constructor(
             )
         } catch (e: IOException) {
             // 동의를 읽지 못했다. 지도 중심은 이 프로세스에서 막고, 요청하지 않는다(예약은 지우지 않는다).
-            mapCenterStore.blockForDeviceLocation()
+            mapCenterStore.blockForUnreadableSettings()
             applyBasisKind(WeatherBasisKind.UNKNOWN)
             failWeatherLocation(WeatherError.LocationUnavailable)
             return

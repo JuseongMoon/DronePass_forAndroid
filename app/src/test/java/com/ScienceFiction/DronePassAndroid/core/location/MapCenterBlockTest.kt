@@ -5,7 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.doublePreferencesKey
 import com.ScienceFiction.DronePassAndroid.domain.model.Coordinate
-import com.ScienceFiction.DronePassAndroid.feature.map.CameraDeviceLocationFollow
+import com.ScienceFiction.DronePassAndroid.feature.map.MapCameraMoveTracker
 import com.ScienceFiction.DronePassAndroid.feature.map.MapCreateShapeFallbackLatitude
 import com.ScienceFiction.DronePassAndroid.feature.map.MapCreateShapeFallbackLongitude
 import com.ScienceFiction.DronePassAndroid.feature.map.MapDefaultSeoulLatitude
@@ -25,8 +25,9 @@ import org.junit.rules.TemporaryFolder
 import java.io.IOException
 
 /**
- * 3.6.7: 이번 프로세스에서 현재 위치 표시(P1)가 한 번이라도 허용되면 지도 중심을 저장하거나 쓰지 않는다.
- * 핀치·회전 뒤 기기 위치와 같은 중심이 날씨 기준이 된 문제(12/1 재현)를 막는다.
+ * 3.6.8(D-115): 앱은 카메라를 스스로 기기 위치로 옮기지 않는다. 그래서 이용자가 옮긴 지도 중심(손, 도형,
+ * '내 위치' 버튼)은 현재 위치 표시(P1) 동의와 관계없이 저장하고 날씨·일출/일몰·알림의 기준으로 쓴다.
+ * 지도 중심을 막는 것은 설정을 읽지 못했을 때뿐이다.
  */
 class MapCenterBlockTest {
 
@@ -38,7 +39,7 @@ class MapCenterBlockTest {
 
     private class Process(dataStore: DataStore<Preferences>) {
         val block = MapCenterBlock()
-        val consent = LocationConsentRepository(dataStore, block)
+        val consent = LocationConsentRepository(dataStore)
         val store = MapCenterStore(dataStore, block)
     }
 
@@ -46,7 +47,7 @@ class MapCenterBlockTest {
     fun `without P1 the moved center is stored in the new key and used for weather and alarms`() = runBlocking {
         val process = Process(testPreferencesDataStore(folder.root))
 
-        process.store.onMapCenterChanged(chosen, followsDeviceLocation = false)
+        process.store.onMapCenterChanged(chosen)
 
         assertEquals(chosen, process.store.weatherBasisCenter())
         assertEquals(chosen, process.store.alarmBasisCenter())
@@ -59,7 +60,7 @@ class MapCenterBlockTest {
         val process = Process(testPreferencesDataStore(folder.root))
 
         assertEquals(MapFallbackCenter, process.store.weatherBasisCenter())
-        process.store.onMapCenterChanged(MapFallbackCenter, followsDeviceLocation = false)
+        process.store.onMapCenterChanged(MapFallbackCenter)
 
         assertEquals(MapFallbackCenter, process.store.weatherBasisCenter())
         assertNull(process.store.alarmBasisCenter())
@@ -67,109 +68,76 @@ class MapCenterBlockTest {
     }
 
     @Test
-    fun `agreeing to P1 blocks before saving and removes the stored center`() = runBlocking {
+    fun `agreeing to P1 keeps the stored center and does not block`() = runBlocking {
         val dataStore = testPreferencesDataStore(folder.root)
         val process = Process(dataStore)
-        process.store.onMapCenterChanged(chosen, followsDeviceLocation = false)
+        process.store.onMapCenterChanged(chosen)
 
         process.consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
 
-        assertTrue(process.store.isBlocked)
-        assertNull(process.store.weatherBasisCenter())
-        assertNull(process.store.alarmBasisCenter())
-        assertNull(dataStore.data.first()[LocationConsentKeys.MAP_CENTER_LATITUDE])
+        assertFalse(process.store.isBlocked)
+        assertEquals(chosen, process.store.weatherBasisCenter())
+        assertEquals(chosen, process.store.alarmBasisCenter())
+        assertEquals(chosen.latitude, dataStore.data.first()[LocationConsentKeys.MAP_CENTER_LATITUDE]!!, 0.0)
     }
 
     @Test
-    fun `a pinch while P1 is allowed is neither stored nor used`() = runBlocking {
+    fun `a move while P1 is allowed is stored and used for weather and alarms`() = runBlocking {
         val dataStore = testPreferencesDataStore(folder.root)
         val process = Process(dataStore)
         process.consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
 
-        // 핀치·회전은 REASON_GESTURE 라 기기 위치를 따라가지 않는 것으로 보인다.
-        process.store.onMapCenterChanged(other, followsDeviceLocation = false)
+        // 손으로 옮겼든 '내 위치' 버튼으로 옮겼든 이용자가 옮긴 중심이다.
+        process.store.onMapCenterChanged(other)
 
-        assertNull(process.store.weatherBasisCenter())
-        assertNull(dataStore.data.first()[LocationConsentKeys.MAP_CENTER_LATITUDE])
+        assertEquals(other, process.store.weatherBasisCenter())
+        assertEquals(other, process.store.alarmBasisCenter())
+        assertEquals(other, process.store.lastViewedCenter())
     }
 
     @Test
-    fun `the block stays after withdrawing P1 or turning it off in the same process`() = runBlocking {
+    fun `withdrawing P1 does not block and keeps the stored center`() = runBlocking {
         val dataStore = testPreferencesDataStore(folder.root)
         val process = Process(dataStore)
         process.consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
+        process.store.onMapCenterChanged(chosen)
+
         process.consent.withdraw(LocationPurpose.CURRENT_LOCATION)
+        process.store.onMapCenterChanged(other)
 
-        process.store.onMapCenterChanged(other, followsDeviceLocation = false)
-
-        assertTrue(process.store.isBlocked)
-        assertNull(process.store.weatherBasisCenter())
-        assertNull(process.store.alarmBasisCenter())
-        assertNull(dataStore.data.first()[LocationConsentKeys.MAP_CENTER_LATITUDE])
+        assertFalse(process.store.isBlocked)
+        assertEquals(other, process.store.weatherBasisCenter())
+        assertEquals(other, process.store.alarmBasisCenter())
     }
 
     @Test
-    fun `withdrawing P1 blocks even if the store was never asked while P1 was allowed`() = runBlocking {
-        val dataStore = testPreferencesDataStore(folder.root)
-        Process(dataStore).consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
-
-        // 새 프로세스: P1이 허용된 채로 시작해 저장소를 한 번도 부르기 전에 철회한다.
-        val process = Process(dataStore)
-        process.consent.withdraw(LocationPurpose.CURRENT_LOCATION)
-        process.store.onMapCenterChanged(other, followsDeviceLocation = false)
-
-        assertNull(process.store.weatherBasisCenter())
-    }
-
-    @Test
-    fun `a new process with P1 allowed is blocked from the first read`() = runBlocking {
-        val dataStore = testPreferencesDataStore(folder.root)
-        Process(dataStore).consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
-
-        val process = Process(dataStore)
-
-        assertNull(process.store.weatherBasisCenter())
-        assertTrue(process.store.isBlocked)
-    }
-
-    @Test
-    fun `a new process after P1 was withdrawn starts without the old center`() = runBlocking {
+    fun `a new process with P1 allowed starts from the stored center`() = runBlocking {
         val dataStore = testPreferencesDataStore(folder.root)
         val first = Process(dataStore)
-        first.store.onMapCenterChanged(chosen, followsDeviceLocation = false)
         first.consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
-        first.consent.withdraw(LocationPurpose.CURRENT_LOCATION)
+        first.store.onMapCenterChanged(chosen)
 
         val next = Process(dataStore)
 
         assertFalse(next.store.isBlocked)
-        assertNull(next.store.lastViewedCenter())
-        assertNull(next.store.alarmBasisCenter())
-        assertEquals(MapFallbackCenter, next.store.weatherBasisCenter())
+        assertEquals(chosen, next.store.lastViewedCenter())
+        assertEquals(chosen, next.store.weatherBasisCenter())
+        assertEquals(chosen, next.store.alarmBasisCenter())
     }
 
     @Test
-    fun `P2 consent alone does not block the map center`() = runBlocking {
+    fun `P2 consent does not block the map center`() = runBlocking {
         val process = Process(testPreferencesDataStore(folder.root))
-        process.consent.submitConsent(setOf(LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        process.consent.submitConsent(
+            setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN),
+            ageConfirmed = true,
+        )
 
-        process.store.onMapCenterChanged(chosen, followsDeviceLocation = false)
+        process.store.onMapCenterChanged(chosen)
 
         assertFalse(process.store.isBlocked)
+        assertTrue(process.store.isUsable())
         assertEquals(chosen, process.store.alarmBasisCenter())
-    }
-
-    @Test
-    fun `blocking before the camera follows the device keeps later centers out`() = runBlocking {
-        val dataStore = testPreferencesDataStore(folder.root)
-        val process = Process(dataStore)
-        process.store.onMapCenterChanged(chosen, followsDeviceLocation = false)
-
-        process.store.blockForDeviceLocation()
-        process.store.onMapCenterChanged(other, followsDeviceLocation = false)
-
-        assertNull(process.store.weatherBasisCenter())
-        assertNull(process.store.alarmBasisCenter())
     }
 
     @Test
@@ -193,7 +161,7 @@ class MapCenterBlockTest {
     }
 
     @Test
-    fun `an unreadable consent blocks the map center for the process`() = runBlocking {
+    fun `an unreadable setting blocks the map center for the process`() = runBlocking {
         val block = MapCenterBlock()
         val store = MapCenterStore(FailingDataStore(), block)
 
@@ -203,19 +171,17 @@ class MapCenterBlockTest {
     }
 
     @Test
-    fun `the camera follow tracker blocks when the camera moves to the device location`() {
-        var blocked = 0
-        val follow = CameraDeviceLocationFollow(onDeviceLocationCamera = { blocked += 1 })
+    fun `once blocked for unreadable settings later centers are neither stored nor used`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val process = Process(dataStore)
+        process.store.onMapCenterChanged(chosen)
 
-        follow.onCameraChange(CameraUpdate.REASON_GESTURE)
-        assertEquals(0, blocked)
+        process.store.blockForUnreadableSettings()
+        process.store.onMapCenterChanged(other)
 
-        follow.beforeMoveToDeviceLocation()
-        assertEquals(1, blocked)
-
-        follow.onCameraChange(CameraUpdate.REASON_LOCATION)
-        assertEquals(2, blocked)
-        assertTrue(follow.followsDeviceLocation)
+        assertNull(process.store.weatherBasisCenter())
+        assertNull(process.store.alarmBasisCenter())
+        assertEquals(chosen.latitude, dataStore.data.first()[LocationConsentKeys.MAP_CENTER_LATITUDE]!!, 0.0)
     }
 
     @Test
@@ -224,34 +190,37 @@ class MapCenterBlockTest {
         val process = Process(dataStore)
         val shiftedStart = Coordinate(MapFallbackCenter.latitude - 0.003, MapFallbackCenter.longitude)
 
-        process.store.onMapCenterChanged(shiftedStart, followsDeviceLocation = false, movedFromAppStart = false)
+        process.store.onMapCenterChanged(shiftedStart, movedFromAppStart = false)
         assertEquals(shiftedStart, process.store.weatherBasisCenter())
         assertNull(process.store.alarmBasisCenter())
 
-        process.store.onMapCenterChanged(chosen, followsDeviceLocation = false, movedFromAppStart = true)
+        process.store.onMapCenterChanged(chosen, movedFromAppStart = true)
         assertEquals(chosen, process.store.alarmBasisCenter())
     }
 
     @Test
-    fun `only a gesture or a content move leaves the app start position`() {
-        val follow = CameraDeviceLocationFollow()
-        assertFalse(follow.movedFromAppStart)
+    fun `a gesture, a content move or the location button leaves the app start position`() {
+        val tracker = MapCameraMoveTracker()
+        assertFalse(tracker.movedFromAppStart)
 
-        // 시작 위치로 옮기는 앱 이동, 지도 여백, 확대·축소 버튼, 기기 위치 이동은 시작 위치를 벗어난 것이 아니다.
-        follow.onCameraChange(CameraUpdate.REASON_DEVELOPER)
-        follow.onCameraChange(CameraUpdate.REASON_CONTENT_PADDING)
-        follow.onCameraChange(CameraUpdate.REASON_CONTROL)
-        follow.beforeMoveToDeviceLocation()
-        follow.onCameraChange(CameraUpdate.REASON_DEVELOPER)
-        assertFalse(follow.movedFromAppStart)
+        // 시작 위치로 옮기는 앱 이동, 지도 여백, 확대·축소 버튼은 시작 위치를 벗어난 것이 아니다.
+        tracker.onCameraChange(CameraUpdate.REASON_DEVELOPER)
+        tracker.onCameraChange(CameraUpdate.REASON_CONTENT_PADDING)
+        tracker.onCameraChange(CameraUpdate.REASON_CONTROL)
+        assertFalse(tracker.movedFromAppStart)
 
         // 도형 포커스처럼 이용자 콘텐츠로 옮긴 이동
-        follow.beforeContentMove()
-        assertTrue(follow.movedFromAppStart)
+        tracker.beforeContentMove()
+        assertTrue(tracker.movedFromAppStart)
 
-        val gesture = CameraDeviceLocationFollow()
+        val gesture = MapCameraMoveTracker()
         gesture.onCameraChange(CameraUpdate.REASON_GESTURE)
         assertTrue(gesture.movedFromAppStart)
+
+        // '내 위치' 버튼으로 옮긴 경우도 이용자가 옮긴 것이다(D-115).
+        val button = MapCameraMoveTracker()
+        button.onCameraChange(CameraUpdate.REASON_LOCATION)
+        assertTrue(button.movedFromAppStart)
     }
 
     @Test
@@ -264,20 +233,32 @@ class MapCenterBlockTest {
         assertFalse(isAppStartCenter(Coordinate(MapDefaultSeoulLatitude + 0.00008, MapDefaultSeoulLongitude)))
     }
 
+    /** 앱이 스스로 카메라를 기기 위치로 옮기는 코드가 다시 들어오지 않게 지도 화면 소스를 검사한다. */
     @Test
-    fun `the map screen blocks the map center before turning on location tracking`() {
+    fun `the map screen never moves the camera to the device location by itself`() {
         val root = listOf("src/main/java", "app/src/main/java")
             .map { java.io.File(java.io.File(requireNotNull(System.getProperty("user.dir"))), it) }
             .first { it.isDirectory }
-        val screen = java.io.File(root, "com/ScienceFiction/DronePassAndroid/feature/map/MapScreen.kt").readText()
-        val tracking = screen.substringAfter("if (locationUsable) {").substringBefore("} else {")
-        val block = tracking.indexOf("viewModel.blockMapCenterForDeviceLocation()")
-        assertTrue(block >= 0)
-        assertTrue(block < tracking.indexOf("isLocationButtonEnabled = true"))
-        assertTrue(block < tracking.indexOf("setupLocationTracking("))
-        // 다른 곳에서 추적을 켜지 않는다.
+        val mapDir = java.io.File(root, "com/ScienceFiction/DronePassAndroid/feature/map")
+        val sources = mapDir.walkTopDown().filter { it.extension == "kt" }.associate { it.name to it.readText() }
+        val forbidden = listOf(
+            "lastLocation",
+            "getCurrentLocation",
+            "getFusedLocationProviderClient",
+            "LocationTrackingMode.Follow",
+            "LocationTrackingMode.Face",
+        )
+        sources.forEach { (name, text) ->
+            forbidden.forEach { token -> assertFalse("$name: $token", text.contains(token)) }
+        }
+        val screen = requireNotNull(sources["MapScreen.kt"])
+        // 추적은 한 곳에서 NoFollow(위치 점만 표시)로 켠다.
         assertEquals(1, Regex("""setupLocationTracking\(map""").findAll(screen).count())
         assertEquals(1, Regex("""locationTrackingMode = MapInitialLocationTrackingMode""").findAll(screen).count())
+        // 첫 카메라는 위치 동의와 관계없이 저장된 중심 → 광화문이다.
+        val initial = screen.substringAfter("var initialCameraResolved").substringBefore("LaunchedEffect(locationUsable")
+        assertTrue(initial.contains("viewModel.initialMapCenter()"))
+        assertFalse(initial.contains("locationAllowed"))
     }
 
     private class FailingDataStore : DataStore<Preferences> {

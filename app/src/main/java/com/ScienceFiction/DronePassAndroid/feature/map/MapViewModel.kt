@@ -1266,22 +1266,17 @@ class MapViewModel @Inject constructor(
     }
 
     /**
-     * 카메라가 멈춘 지도 중심. 날씨·일출/일몰 동의가 없을 때 그 기준 위치가 된다.
-     * [followsDeviceLocation] 이면(카메라가 기기 위치를 따라간 경우) 기록하지 않는다.
+     * 카메라가 멈춘 지도 중심. 날씨·일출/일몰 동의(P2)와 권한이 없을 때 그 기준 위치가 된다.
+     * 이용자가 손·도형·'내 위치' 버튼으로 옮긴 중심이면 저장한다(D-115).
      */
-    fun onMapCenterSettled(center: Coordinate, followsDeviceLocation: Boolean, movedFromAppStart: Boolean) {
+    fun onMapCenterSettled(center: Coordinate, movedFromAppStart: Boolean) {
         viewModelScope.launchCatchingStorageErrors {
-            mapCenterStore.onMapCenterChanged(center, followsDeviceLocation, movedFromAppStart)
+            mapCenterStore.onMapCenterChanged(center, movedFromAppStart)
         }
     }
 
-    /** 카메라를 기기 위치로 옮기거나 위치 추적을 켜기 전에 부른다. 이 프로세스에서는 지도 중심을 쓰지 않는다. */
-    fun blockMapCenterForDeviceLocation() {
-        mapCenterStore.blockForDeviceLocation()
-    }
-
-    /** 현재 위치 표시 동의가 없을 때 첫 지도 위치: 마지막으로 저장한 지도 위치, 없으면 광화문. */
-    suspend fun initialMapCenterWithoutLocation(): Coordinate =
+    /** 앱을 열 때 첫 지도 위치(P1 동의와 관계없음, D-115): 마지막으로 저장한 지도 위치, 없으면 광화문. */
+    suspend fun initialMapCenter(): Coordinate =
         mapCenterStore.lastViewedCenter() ?: MapFallbackCenter
 
     fun onMapBoundsChanged(

@@ -23,7 +23,6 @@ import javax.inject.Singleton
 @Singleton
 class LocationConsentRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
-    private val mapCenterBlock: MapCenterBlock = MapCenterBlock(),
 ) {
     private val currentVersion: String = LOCATION_TERMS_VERSION
 
@@ -59,8 +58,6 @@ class LocationConsentRepository @Inject constructor(
         nowMillis: Long = System.currentTimeMillis(),
     ) {
         require(agreedPurposes.isEmpty() || ageConfirmed) { "Location consent requires the age confirmation" }
-        // 현재 위치 표시(P1)를 허용하면 저장하기 전에 지도 중심을 막는다(프로세스가 끝날 때까지).
-        if (LocationPurpose.CURRENT_LOCATION in agreedPurposes) mapCenterBlock.block()
         dataStore.edit { preferences ->
             val current = storedLocationConsent(preferences)
             val resolved = resolveConsentSubmission(current, agreedPurposes, currentVersion)
@@ -70,11 +67,8 @@ class LocationConsentRepository @Inject constructor(
                     current[purpose]?.version == currentVersion
                 if (!unchanged) preferences.writePurpose(purpose, status, nowMillis)
             }
+            // 3.6.8(D-115): 이용자가 옮겨 저장한 지도 중심은 현재 위치 표시(P1)에 동의해도 지우지 않는다.
             if (agreedPurposes.isNotEmpty()) preferences[LocationConsentKeys.AGE_CONFIRMED] = true
-            if (isLocationPurposeAllowed(storedLocationConsent(preferences), LocationPurpose.CURRENT_LOCATION, currentVersion)) {
-                mapCenterBlock.block()
-                preferences.removeStoredMapCenter()
-            }
         }
     }
 
@@ -83,8 +77,6 @@ class LocationConsentRepository @Inject constructor(
      * 서버에 올린 적이 있으면 서버 삭제를 대기열에 넣는다([LocationUsageUploader] 가 처리).
      */
     suspend fun withdraw(purpose: LocationPurpose, nowMillis: Long = System.currentTimeMillis()) {
-        // P1을 철회하기 전까지 카메라가 기기 위치에 있었을 수 있다. 이 프로세스에서는 지도 중심을 계속 막는다.
-        if (purpose == LocationPurpose.CURRENT_LOCATION) mapCenterBlock.block()
         dataStore.edit { preferences ->
             preferences.writePurpose(purpose, LocationConsentStatus.WITHDRAWN, nowMillis)
             preferences.updateRecordSet(LocationConsentKeys.USAGE_RECORDS) { removeLocationUsageRecords(it, purpose) }

@@ -105,20 +105,21 @@ class DeviceLocationGateTest {
     }
 
     @Test
-    fun `map center ignores camera positions that follow the device and falls back to Gwanghwamun`() = runBlocking {
+    fun `map center uses the moved center and falls back to Gwanghwamun`() = runBlocking {
         val store = MapCenterStore(testPreferencesDataStore(folder.root), MapCenterBlock())
 
         assertEquals(MapFallbackCenter, store.weatherBasisCenter())
 
         val busan = Coordinate(35.1796, 129.0756)
-        store.onMapCenterChanged(busan, followsDeviceLocation = false)
+        store.onMapCenterChanged(busan)
         assertEquals(busan, store.weatherBasisCenter())
         assertEquals(busan, store.lastViewedCenter())
 
-        // 카메라가 기기 위치를 따라간 중심은 기기 위치와 같아 기록하지 않는다.
-        store.onMapCenterChanged(Coordinate(37.5, 127.0), followsDeviceLocation = true)
-        assertEquals(busan, store.weatherBasisCenter())
-        assertEquals(busan, store.lastViewedCenter())
+        // 3.6.8(D-115): 앱은 카메라를 스스로 기기 위치로 옮기지 않으므로, 다음에 옮긴 중심도 이용자가 옮긴 곳이다.
+        val moved = Coordinate(37.5, 127.0)
+        store.onMapCenterChanged(moved)
+        assertEquals(moved, store.weatherBasisCenter())
+        assertEquals(moved, store.lastViewedCenter())
     }
 
     @Test

@@ -1,10 +1,8 @@
 package com.ScienceFiction.DronePassAndroid.core.location
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import com.ScienceFiction.DronePassAndroid.core.legal.LOCATION_TERMS_VERSION
 import com.ScienceFiction.DronePassAndroid.domain.model.Coordinate
 import kotlinx.coroutines.flow.first
 import java.io.IOException
@@ -35,17 +33,11 @@ internal fun storedMapCenter(preferences: Preferences): Coordinate? {
     return Coordinate(latitude, longitude)
 }
 
-internal fun MutablePreferences.removeStoredMapCenter() {
-    remove(LocationConsentKeys.MAP_CENTER_LATITUDE)
-    remove(LocationConsentKeys.MAP_CENTER_LONGITUDE)
-}
-
-internal fun isCurrentLocationPurposeAllowed(preferences: Preferences): Boolean =
-    isLocationPurposeAllowed(storedLocationConsent(preferences), LocationPurpose.CURRENT_LOCATION, LOCATION_TERMS_VERSION)
-
 /**
- * 이번 프로세스에서 지도 카메라가 기기 위치로 옮겨졌을 수 있는지. 한 번 막으면 프로세스가 끝날 때까지 풀지 않는다.
- * 현재 위치 표시(P1)가 한 번이라도 허용됐거나, 동의를 읽지 못했거나, 카메라를 기기 위치로 옮기기 전에 막는다.
+ * 이번 프로세스에서 설정(동의·저장된 중심)을 읽지 못한 적이 있는지. 한 번 막으면 프로세스가 끝날 때까지 풀지 않는다.
+ *
+ * 3.6.8(D-115)부터 앱은 카메라를 스스로 기기 위치로 옮기지 않으므로, 현재 위치 표시(P1) 동의로는 막지 않는다.
+ * 읽지 못한 경우만 막아, 무엇이 기준인지 모르는 채로 날씨·알림을 보내지 않게 한다.
  */
 @Singleton
 class MapCenterBlock @Inject constructor() {
@@ -60,11 +52,11 @@ class MapCenterBlock @Inject constructor() {
 }
 
 /**
- * 날씨·일출/일몰 동의(P2)가 없을 때 그 기준이 되는 지도 중심.
+ * 날씨·일출/일몰 동의(P2)와 권한이 없을 때 그 기준이 되는, 이용자가 정한 지도 중심.
  *
- * 현재 위치 표시(P1)가 허용되면 카메라가 기기 위치를 따라갈 수 있고, 핀치·회전만으로도 그 중심이 이용자가 옮긴
- * 위치처럼 보인다. 그래서 이번 프로세스에서 P1이 한 번이라도 허용되면 [MapCenterBlock] 으로 막고, 프로세스가
- * 끝날 때까지 중심을 저장하거나 쓰지 않는다.
+ * 3.6.8(D-115): 앱은 카메라를 스스로 기기 위치로 옮기지 않는다(앱을 열 때·동의나 권한을 받은 직후 이동 없음).
+ * 그래서 지도 중심은 늘 이용자가 옮긴 곳이다. 손으로 옮긴 경우, 도형으로 옮긴 경우, '내 위치' 버튼을 눌러 옮긴 경우를
+ * 모두 같이 저장하고, P1 동의와 관계없이 날씨·일출/일몰·알림의 기준으로 쓴다.
  */
 @Singleton
 class MapCenterStore @Inject constructor(
@@ -76,25 +68,19 @@ class MapCenterStore @Inject constructor(
     val isBlocked: Boolean
         get() = block.isBlocked
 
-    /** 카메라를 기기 위치로 옮기거나 위치 추적을 켜기 전에 부른다. 기다리지 않고 바로 막는다. */
-    fun blockForDeviceLocation() {
+    /** 설정을 읽지 못했을 때 부른다. 이번 프로세스에서는 지도 중심을 저장하거나 쓰지 않는다. */
+    fun blockForUnreadableSettings() {
         block.block()
         liveCenter = null
     }
 
-    /**
-     * 지금 지도 중심을 쓸 수 있으면 그때 읽은 설정을 돌려준다. P1이 허용돼 있거나 동의를 읽지 못하면 막고 null.
-     */
+    /** 지금 지도 중심을 쓸 수 있으면 그때 읽은 설정을 돌려준다. 막혔거나 읽지 못하면 null. */
     private suspend fun usablePreferences(): Preferences? {
         if (block.isBlocked) return null
         val preferences = try {
             dataStore.data.first()
         } catch (e: IOException) {
-            blockForDeviceLocation()
-            return null
-        }
-        if (isCurrentLocationPurposeAllowed(preferences)) {
-            blockForDeviceLocation()
+            blockForUnreadableSettings()
             return null
         }
         return preferences.takeUnless { block.isBlocked }
@@ -104,37 +90,28 @@ class MapCenterStore @Inject constructor(
     suspend fun isUsable(): Boolean = usablePreferences() != null
 
     /**
-     * 지도 카메라가 멈출 때 호출한다. [followsDeviceLocation] 이면 기록하지 않는다.
+     * 지도 카메라가 멈출 때 호출한다.
      * [movedFromAppStart] 가 false 면(앱이 정한 시작 위치에서 이용자가 아직 옮기지 않았으면) 화면에만 쓰고 저장하지 않는다.
      */
-    suspend fun onMapCenterChanged(center: Coordinate, followsDeviceLocation: Boolean, movedFromAppStart: Boolean = true) {
-        if (followsDeviceLocation) return
+    suspend fun onMapCenterChanged(center: Coordinate, movedFromAppStart: Boolean = true) {
         usablePreferences() ?: return
         liveCenter = center
-        if (block.isBlocked) {
-            liveCenter = null
-            return
-        }
         // 앱이 정한 시작 위치는 화면에만 쓴다. 지도 여백이 바뀌면 중심이 조금 밀리므로 값 비교만으로는 부족하다.
         if (!movedFromAppStart || isAppStartCenter(center)) return
         try {
             dataStore.edit { preferences ->
-                if (block.isBlocked || isCurrentLocationPurposeAllowed(preferences)) {
-                    block.block()
-                    preferences.removeStoredMapCenter()
-                    return@edit
-                }
+                if (block.isBlocked) return@edit
                 preferences[LocationConsentKeys.MAP_CENTER_LATITUDE] = center.latitude
                 preferences[LocationConsentKeys.MAP_CENTER_LONGITUDE] = center.longitude
             }
         } catch (e: IOException) {
-            blockForDeviceLocation()
+            blockForUnreadableSettings()
             throw e
         }
         if (block.isBlocked) liveCenter = null
     }
 
-    /** 현재 위치 표시가 허용되지 않았을 때 앱을 열면 보이는 첫 지도 위치. 없거나 막혔으면 null. */
+    /** 앱을 열면 보이는 첫 지도 위치(P1 동의와 관계없음). 없거나 막혔으면 null. */
     suspend fun lastViewedCenter(): Coordinate? = alarmBasisCenter()
 
     /**
@@ -148,7 +125,7 @@ class MapCenterStore @Inject constructor(
 
     /**
      * 화면 날씨·일출/일몰의 지도 중심 기준: 지금 보고 있는 지도 중심 → 마지막으로 저장한 중심 → 광화문.
-     * 막혔거나 동의를 읽지 못하면 null(쓸 위치가 없음).
+     * 막혔거나 설정을 읽지 못하면 null(쓸 위치가 없음).
      */
     suspend fun weatherBasisCenter(): Coordinate? {
         val preferences = usablePreferences() ?: return null

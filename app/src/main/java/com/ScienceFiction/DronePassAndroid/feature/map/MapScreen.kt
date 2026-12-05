@@ -6,7 +6,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.PointF
-import android.location.Location
 import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,9 +55,6 @@ import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 import com.naver.maps.geometry.LatLng
 import com.naver.maps.geometry.LatLngBounds
 import com.naver.maps.map.CameraAnimation
@@ -139,8 +135,8 @@ fun MapScreen(
     // factory 에서 등록한 NaverMap 리스너 참조 — onDispose 에서 해제할 수 있도록 보관.
     var cameraIdleListener by remember { mutableStateOf<NaverMap.OnCameraIdleListener?>(null) }
     var cameraChangeListener by remember { mutableStateOf<NaverMap.OnCameraChangeListener?>(null) }
-    // 카메라가 기기 위치를 따라가 멈춘 상태인지. 그런 지도 중심은 기기 위치와 같아 날씨 기준으로 기록하지 않는다.
-    val cameraFollow = remember { CameraDeviceLocationFollow(onDeviceLocationCamera = viewModel::blockMapCenterForDeviceLocation) }
+    // 이용자가 지도를 앱이 정한 시작 위치에서 옮겼는지. 옮긴 뒤의 중심은 날씨·알림 기준으로 저장한다(D-115).
+    val cameraMoves = remember { MapCameraMoveTracker() }
     var mapLongClickListener by remember { mutableStateOf<NaverMap.OnMapLongClickListener?>(null) }
 
     // 위치 권한
@@ -283,30 +279,27 @@ fun MapScreen(
         wasLocationPermissionGranted = locationPermissionGranted
     }
 
-    // 위치 동의가 없으면 첫 위치는 마지막으로 본 지도 위치, 없으면 광화문이다(앱을 연 뒤 1회).
+    // 첫 지도 위치는 위치 동의와 관계없이 마지막으로 저장한 지도 위치, 없으면 광화문이다(지도를 만든 뒤 1회).
+    // 3.6.8(D-115): 앱은 카메라를 스스로 기기 위치로 옮기지 않는다. 내 위치로는 '내 위치' 버튼을 눌렀을 때만 간다.
     var initialCameraResolved by remember { mutableStateOf(false) }
-    LaunchedEffect(mapReady, locationAllowed) {
-        val allowed = locationAllowed ?: return@LaunchedEffect
+    LaunchedEffect(mapReady) {
         if (!mapReady || initialCameraResolved) return@LaunchedEffect
         initialCameraResolved = true
-        if (!allowed) {
-            val center = viewModel.initialMapCenterWithoutLocation()
-            naverMap?.cameraPosition = CameraPosition(
-                LatLng(center.latitude, center.longitude),
-                MapInitialZoomLevel,
-            )
-        }
+        val center = viewModel.initialMapCenter()
+        naverMap?.cameraPosition = CameraPosition(
+            LatLng(center.latitude, center.longitude),
+            MapInitialZoomLevel,
+        )
     }
 
-    // 위치 추적 — 동의·권한·mapReady 가 모두 충족되면 켜고, 철회하면 즉시 끈다.
+    // 현재 위치 표시 — 동의·권한·mapReady 가 모두 충족되면 위치 점과 '내 위치' 버튼을 켜고, 철회하면 즉시 끈다.
+    // 위치 점만 표시하고 카메라는 옮기지 않는다(D-115).
     LaunchedEffect(locationUsable, mapReady) {
         val map = naverMap ?: return@LaunchedEffect
         if (!mapReady) return@LaunchedEffect
         if (locationUsable) {
-            // 내 위치 버튼·추적이 카메라를 기기 위치로 옮기기 전에 지도 중심을 막는다(프로세스가 끝날 때까지).
-            viewModel.blockMapCenterForDeviceLocation()
             map.uiSettings.isLocationButtonEnabled = true
-            setupLocationTracking(map, context, cameraFollow)
+            setupLocationTracking(map, context)
             viewModel.onDeviceLocationShown()
         } else {
             stopLocationTracking(map)
@@ -317,7 +310,7 @@ fun MapScreen(
     LaunchedEffect(shapeFocusOffsetXPx, shapeFocusOffsetYPx) {
         viewModel.cameraEvent.collectLatest { event ->
             naverMap?.let { map ->
-                cameraFollow.beforeContentMove()
+                cameraMoves.beforeContentMove()
                 when (event) {
                     is CameraEvent.MoveTo -> {
                         val cameraUpdate = CameraUpdate.scrollAndZoomTo(
@@ -465,11 +458,10 @@ fun MapScreen(
 
                         val cameraListener = NaverMap.OnCameraIdleListener {
                             viewModel.updateCurrentBoundsFrom(map)
-                            // 위치 동의가 없을 때의 날씨 기준 위치. 동의 상태에서는 저장소가 무시한다.
+                            // 날씨·일출/일몰 동의(P2)와 권한이 없을 때의 기준 위치(이용자가 옮긴 지도 중심).
                             viewModel.onMapCenterSettled(
                                 center = Coordinate.fromLatLng(map.cameraPosition.target),
-                                followsDeviceLocation = cameraFollow.followsDeviceLocation,
-                                movedFromAppStart = cameraFollow.movedFromAppStart,
+                                movedFromAppStart = cameraMoves.movedFromAppStart,
                             )
                             // iOS removeOverlaysOutsideViewport(buffer=0.2) 매핑:
                             // viewport 밖 폴리곤 가시성만 토글해 그리기 비용을 줄인다.
@@ -480,7 +472,7 @@ fun MapScreen(
                         cameraIdleListener = cameraListener
 
                         val changeListener = NaverMap.OnCameraChangeListener { reason, _ ->
-                            cameraFollow.onCameraChange(reason)
+                            cameraMoves.onCameraChange(reason)
                         }
                         map.addOnCameraChangeListener(changeListener)
                         cameraChangeListener = changeListener
@@ -651,57 +643,22 @@ internal fun hasUsableMapLocationPermission(
     return fineLocationGranted || coarseLocationGranted
 }
 
-internal fun shouldRequestCurrentLocationFallback(lastLocationAvailable: Boolean): Boolean {
-    return !lastLocationAvailable
-}
-
-private fun centerMapOnUserLocation(map: NaverMap, location: Location, cameraFollow: CameraDeviceLocationFollow) {
-    cameraFollow.beforeMoveToDeviceLocation()
-    map.cameraPosition = CameraPosition(
-        LatLng(location.latitude, location.longitude),
-        MapUserLocationZoomLevel,
-    )
-}
-
+/**
+ * 현재 위치 점을 표시한다. 추적 모드는 [MapInitialLocationTrackingMode](NoFollow)라 위치 점만 움직이고 카메라는 움직이지 않는다.
+ * 3.6.8(D-115): 마지막 위치·현재 위치로 카메라를 옮기던 첫 이동은 없앴다.
+ */
 @SuppressLint("MissingPermission")
 private fun setupLocationTracking(
     map: NaverMap,
     context: android.content.Context,
-    cameraFollow: CameraDeviceLocationFollow,
 ) {
     try {
         val activity = context as? Activity ?: run {
             Log.e("MapScreen", "Context is not an Activity, cannot setup location tracking")
             return
         }
-
-        val locationSource = FusedLocationSource(activity, LOCATION_PERMISSION_REQUEST_CODE)
-        map.locationSource = locationSource
+        map.locationSource = FusedLocationSource(activity, LOCATION_PERMISSION_REQUEST_CODE)
         map.locationTrackingMode = MapInitialLocationTrackingMode
-
-        val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
-        fun requestCurrentLocationFallback() {
-            fusedLocationClient.getCurrentLocation(
-                Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                CancellationTokenSource().token,
-            ).addOnSuccessListener { currentLocation ->
-                currentLocation?.let { centerMapOnUserLocation(map, it, cameraFollow) }
-            }.addOnFailureListener { error ->
-                Log.w("MapScreen", "현재 위치 fallback 조회 실패: ${error.message}")
-            }
-        }
-
-        fusedLocationClient.lastLocation.addOnSuccessListener { location ->
-            val lastLocationAvailable = location != null
-            if (lastLocationAvailable) {
-                location?.let { centerMapOnUserLocation(map, it, cameraFollow) }
-            } else if (shouldRequestCurrentLocationFallback(lastLocationAvailable)) {
-                requestCurrentLocationFallback()
-            }
-        }.addOnFailureListener { error ->
-            Log.w("MapScreen", "마지막 위치 조회 실패, 현재 위치 fallback 시도: ${error.message}")
-            requestCurrentLocationFallback()
-        }
     } catch (e: Exception) {
         Log.e("MapScreen", "위치 추적 설정 실패: ${e.message}", e)
     }
@@ -716,51 +673,29 @@ private fun stopLocationTracking(map: NaverMap) {
 }
 
 /**
- * 카메라가 기기 위치를 따라가 있는지 추적한다. 기기 위치로 옮긴 카메라(앱이 현재 위치로 옮긴 경우, SDK 추적 모드)의
- * 중심은 기기 위치와 같으므로, 이용자가 직접 옮기기 전까지 날씨 기준 지도 중심으로 쓰지 않는다.
+ * 이용자가 지도를 앱이 정한 시작 위치에서 옮겼는지 추적한다(3.6.8, D-115).
+ *
+ * 앱은 카메라를 스스로 기기 위치로 옮기지 않으므로, 시작 위치를 벗어난 카메라는 모두 이용자가 옮긴 것이다:
+ * 손동작(`REASON_GESTURE`), 도형으로 옮김([beforeContentMove]), '내 위치' 버튼(`REASON_LOCATION`).
+ * 시작 위치로 옮기는 앱 이동(`REASON_DEVELOPER`), 지도 여백 변경(`REASON_CONTENT_PADDING`), 확대·축소 버튼만으로는
+ * 바뀌지 않는다. 벗어나기 전의 중심은 화면에만 쓰고 저장하지 않는다.
  */
-internal class CameraDeviceLocationFollow(
-    /** 카메라가 기기 위치로 옮겨지거나 옮겨지려 할 때. 지도 중심을 막는다(추적을 켜기 전에 이미 막았어야 한다). */
-    private val onDeviceLocationCamera: () -> Unit = {},
-) {
-    @Volatile var followsDeviceLocation: Boolean = false
-        private set
-
-    /**
-     * 이 지도에서 손동작이나 도형 이동으로 앱이 정한 시작 위치를 벗어났는지. 시작 위치로 옮기는 이동과 지도 여백
-     * 변경(`REASON_CONTENT_PADDING`)만으로는 바뀌지 않는다. 벗어나기 전의 중심은 화면에만 쓰고 저장하지 않는다.
-     * 앱 이동(`REASON_DEVELOPER`)은 알림이 늦게 올 수 있어 이유만으로 판단하지 않고, 도형으로 옮길 때 [beforeContentMove] 로 표시한다.
-     */
+internal class MapCameraMoveTracker {
     @Volatile var movedFromAppStart: Boolean = false
         private set
-    private var pendingDeviceLocationMove = false
 
     /** 도형 등 이용자 콘텐츠의 위치로 카메라를 옮기기 직전에 부른다. */
     fun beforeContentMove() {
         movedFromAppStart = true
     }
 
-    fun beforeMoveToDeviceLocation() {
-        onDeviceLocationCamera()
-        pendingDeviceLocationMove = true
-    }
-
     fun onCameraChange(reason: Int) {
         when (reason) {
-            CameraUpdate.REASON_LOCATION -> {
-                onDeviceLocationCamera()
-                followsDeviceLocation = true
-            }
-            CameraUpdate.REASON_DEVELOPER -> {
-                // 앱이 현재 위치로 옮긴 경우만 기기 위치다. 도형 포커스 등 다른 이동은 이용자 콘텐츠의 위치다.
-                followsDeviceLocation = pendingDeviceLocationMove
-                pendingDeviceLocationMove = false
-            }
-            CameraUpdate.REASON_GESTURE -> {
-                followsDeviceLocation = false
-                movedFromAppStart = true
-            }
-            // 확대·축소 버튼, 콘텐츠 패딩 변경은 중심을 바꾸지 않는다.
+            // '내 위치' 버튼을 눌러 옮긴 경우도 이용자가 옮긴 것으로 본다(D-115).
+            CameraUpdate.REASON_GESTURE,
+            CameraUpdate.REASON_LOCATION,
+            -> movedFromAppStart = true
+            // 앱 이동은 시작 위치로 옮길 때뿐이다(도형 이동은 [beforeContentMove] 로 표시). 확대·축소 버튼과 여백 변경은 중심을 바꾸지 않는다.
             else -> Unit
         }
     }
@@ -771,7 +706,6 @@ private const val TabletSmallestWidthDp = 600
 internal const val MapDefaultSeoulLatitude = 37.575563
 internal const val MapDefaultSeoulLongitude = 126.976793
 internal const val MapInitialZoomLevel = 12.0
-internal const val MapUserLocationZoomLevel = 16.0
 internal val MapInitialLocationTrackingMode = LocationTrackingMode.NoFollow
 internal const val ShapeFocusZoomDurationMs = 300L
 internal const val ShapeFocusSecondStepDelayMs = 300L

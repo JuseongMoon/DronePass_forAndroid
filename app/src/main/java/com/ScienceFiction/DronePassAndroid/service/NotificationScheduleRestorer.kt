@@ -296,7 +296,7 @@ class NotificationScheduleRestorer @Inject constructor(
         val preferences = try {
             dataStore.data.first()
         } catch (e: IOException) {
-            mapCenterStore.blockForDeviceLocation()
+            mapCenterStore.blockForUnreadableSettings()
             return SunAlarmBasisResolution.Unknown
         }
         val weatherAllowed = isLocationPurposeAllowed(
