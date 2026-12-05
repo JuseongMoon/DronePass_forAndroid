@@ -310,7 +310,8 @@ fun MapScreen(
     LaunchedEffect(shapeFocusOffsetXPx, shapeFocusOffsetYPx) {
         viewModel.cameraEvent.collectLatest { event ->
             naverMap?.let { map ->
-                cameraMoves.beforeContentMove()
+                // 도형 위치로 옮기면 화면 오프셋을 준 카메라 중심이 아니라 도형 좌표를 기준으로 저장한다(iOS와 같음).
+                cameraMoves.beforeContentMove(event.contentCenter)
                 when (event) {
                     is CameraEvent.MoveTo -> {
                         val cameraUpdate = CameraUpdate.scrollAndZoomTo(
@@ -460,7 +461,7 @@ fun MapScreen(
                             viewModel.updateCurrentBoundsFrom(map)
                             // 날씨·일출/일몰 동의(P2)와 권한이 없을 때의 기준 위치(이용자가 옮긴 지도 중심).
                             viewModel.onMapCenterSettled(
-                                center = Coordinate.fromLatLng(map.cameraPosition.target),
+                                center = cameraMoves.settledCenter(Coordinate.fromLatLng(map.cameraPosition.target)),
                                 movedFromAppStart = cameraMoves.movedFromAppStart,
                             )
                             // iOS removeOverlaysOutsideViewport(buffer=0.2) 매핑:
@@ -684,17 +685,30 @@ internal class MapCameraMoveTracker {
     @Volatile var movedFromAppStart: Boolean = false
         private set
 
-    /** 도형 등 이용자 콘텐츠의 위치로 카메라를 옮기기 직전에 부른다. */
-    fun beforeContentMove() {
+    /**
+     * 도형으로 옮긴 경우의 기준 좌표. 카메라는 시트에 가리지 않게 화면 오프셋을 주어 멈추므로, 멈춘 카메라 중심 대신
+     * 이 좌표를 저장한다. 손이나 '내 위치' 버튼으로 다시 옮기면 지운다.
+     */
+    @Volatile private var contentCenter: Coordinate? = null
+
+    /** 도형 등 이용자 콘텐츠의 위치로 카메라를 옮기기 직전에 부른다. [center] 는 그 콘텐츠의 좌표다. */
+    fun beforeContentMove(center: Coordinate? = null) {
         movedFromAppStart = true
+        contentCenter = center
     }
+
+    /** 카메라가 멈췄을 때 기준으로 쓸 중심. 도형으로 옮긴 뒤라면 도형 좌표, 아니면 카메라 중심. */
+    fun settledCenter(cameraCenter: Coordinate): Coordinate = contentCenter ?: cameraCenter
 
     fun onCameraChange(reason: Int) {
         when (reason) {
             // '내 위치' 버튼을 눌러 옮긴 경우도 이용자가 옮긴 것으로 본다(D-115).
             CameraUpdate.REASON_GESTURE,
             CameraUpdate.REASON_LOCATION,
-            -> movedFromAppStart = true
+            -> {
+                movedFromAppStart = true
+                contentCenter = null
+            }
             // 앱 이동은 시작 위치로 옮길 때뿐이다(도형 이동은 [beforeContentMove] 로 표시). 확대·축소 버튼과 여백 변경은 중심을 바꾸지 않는다.
             else -> Unit
         }

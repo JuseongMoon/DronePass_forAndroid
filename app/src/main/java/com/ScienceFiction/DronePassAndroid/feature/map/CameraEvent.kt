@@ -8,13 +8,18 @@ import com.ScienceFiction.DronePassAndroid.domain.model.Coordinate
  */
 sealed class CameraEvent {
 
+    /** 이동하는 곳의 좌표(화면 오프셋 전). 멈춘 뒤 날씨·알림 기준으로 이 좌표를 저장한다. */
+    abstract val contentCenter: Coordinate
+
     /**
      * 특정 좌표 및 줌 레벨로 카메라 이동
      */
     data class MoveTo(
         val coordinate: Coordinate,
         val zoom: Double
-    ) : CameraEvent()
+    ) : CameraEvent() {
+        override val contentCenter: Coordinate get() = coordinate
+    }
 
     /**
      * iOS MoveToShapeNotification 과 같은 2단계 이동.
@@ -25,12 +30,16 @@ sealed class CameraEvent {
         val coordinate: Coordinate,
         val zoom: Double,
         val highlightShapeId: String? = null,
-    ) : CameraEvent()
+    ) : CameraEvent() {
+        override val contentCenter: Coordinate get() = coordinate
+    }
 
     /**
      * 특정 좌표로 카메라 이동 (현재 줌 레벨 유지)
      */
     data class MoveWithoutZoom(
         val coordinate: Coordinate
-    ) : CameraEvent()
+    ) : CameraEvent() {
+        override val contentCenter: Coordinate get() = coordinate
+    }
 }
