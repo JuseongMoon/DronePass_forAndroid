@@ -905,8 +905,6 @@
     <string name="location_consent_body_intro">DronePass uses your device\'s current location for:</string>
     <string name="location_consent_item_map">Show my current location on the map</string>
     <string name="location_consent_item_weather">Weather, sunrise/sunset information and alerts for my current location</string>
-    <string name="location_consent_body_storage">Your location is used only to provide these features, and the Company never stores it together with information that identifies you.</string>
-    <string name="location_consent_body_optional">You can use all other features, such as the map and saved flight areas, without consenting. You can withdraw consent anytime in Settings.</string>
     <string name="location_consent_age">I am 14 years of age or older (users under 14 cannot use location features)</string>
     <string name="location_consent_view_terms">View Location-Based Service Terms</string>
     <string name="location_consent_agree">Agree and Continue</string>
@@ -917,10 +915,7 @@
     <string name="weather_basis_map_center">Based on the map center</string>
     <string name="settings_section_location">Location Data</string>
     <string name="settings_location_withdraw">Withdraw</string>
-    <string name="settings_location_os_hint">You can also turn off location permission in your device settings.</string>
     <!-- D-113: fixed descriptions under the two Settings switches (approved copy, do not edit) -->
-    <string name="settings_location_desc_map">When on, your current location is shown on the map, and the map moves to it when you open the app. When off, it isn’t shown.\nIn this version, while this is on, weather and sunrise/sunset for the area you’re viewing on the map aren’t shown and sunrise/sunset alerts for that area aren’t scheduled, even if location access is off on your device. This continues after you turn it off until the app restarts.</string>
-    <string name="settings_location_desc_weather">When on, weather and sunrise/sunset are shown for your device’s current location, and sunrise/sunset alerts are scheduled for it.\nWhen off, or when location access is off on your device, your current location isn’t used, and weather and sunrise/sunset are shown for the area you’re viewing on the map. In this version, they aren’t shown while ‘Show my current location on the map’ is on. Sunrise/sunset alerts may not arrive until new ones are scheduled.</string>
     <string name="settings_location_open_settings">Open Settings</string>
     <string name="settings_location_history">Location Usage History</string>
     <string name="settings_location_history_empty">No records in the last 6 months.</string>
@@ -958,7 +953,6 @@
     <string name="terms_notice_disagree">If you do not agree to the updated Terms of Service, you may terminate your agreement by deleting your account without penalty, and if you subscribe to Pro, we refund the remaining period (Settings &gt; Manage Subscription &gt; Cancel or Request a Refund). Subscriptions must be canceled separately in the app store.</string>
     <string name="terms_notice_view_terms">View Terms of Service</string>
     <string name="terms_notice_view_privacy">View Privacy Policy</string>
-    <string name="location_consent_body_transfer">To get weather, your location rounded to about 1 km is sent to Apple Weather (WeatherKit) through the Company’s server, and if sunrise/sunset alerts are on, alert times are recalculated from your last location even when the app is closed.</string>
     <string name="weather_basis_current_location">Based on current location</string>
     <string name="location_usage_recipient_none">None</string>
     <string name="location_usage_recipient_weatherkit">Apple (WeatherKit) via the Company’s server</string>
@@ -994,7 +988,51 @@
     <string name="subscription_mail_unavailable">Couldn\'t open a mail app. Please email support@sciencefiction.co.kr.</string>
     <string name="business_info_hosting_label">Hosting Providers</string>
     <string name="terms_notice_item_refund">• Full refund within 7 days of a payment or renewal; after that, refund for the remaining period on cancellation (no penalty)</string>
-    <string name="settings_location_withdraw_message_map">Withdraw consent to show your current location on the map? We’ll turn off the display of your current location and delete this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
-    <string name="settings_location_withdraw_message_weather">Withdraw consent to weather and sunrise/sunset for your current location? Weather and sunrise/sunset may switch to the map center or not appear. You may not receive sunrise/sunset alerts until new ones are scheduled. We’ll delete your location saved for this feature and this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
     <string name="location_usage_request_contact">For location data requests (access, correction, withdrawal): support@sciencefiction.co.kr</string>
+
+    <!-- D-130 위치정보 설정 개편: 개조식 초안(대표 확정 전). 줄 하나가 item 하나다. "- "로 시작하면 위 줄의 하위 줄. -->
+    <string name="settings_location_weather_heading_on">When on</string>
+    <string name="settings_location_weather_heading_off">When off, or when location access is off on your device</string>
+    <string name="settings_location_withdraw_title_map">Withdraw consent to show your current location on the map?</string>
+    <string name="settings_location_withdraw_title_weather">Withdraw consent to weather and sunrise/sunset for your current location?</string>
+    <string name="settings_location_permission_header">Device location permission</string>
+    <string-array name="settings_location_map_lines">
+        <item>When on, your current location is shown on the map, and the map moves to it when you open the app.</item>
+        <item>When off, it isn’t shown.</item>
+        <item>In this version, while this is on, weather and sunrise/sunset for the area you’re viewing on the map aren’t shown and sunrise/sunset alerts for that area aren’t scheduled, even if location access is off on your device.</item>
+        <item>This continues after you turn it off until the app restarts.</item>
+    </string-array>
+    <string-array name="settings_location_weather_on_lines">
+        <item>Weather and sunrise/sunset are shown for your device’s current location, and sunrise/sunset alerts are scheduled for it.</item>
+    </string-array>
+    <string-array name="settings_location_weather_off_lines">
+        <item>Your current location isn’t used, and weather and sunrise/sunset are shown for the area you’re viewing on the map.</item>
+        <item>In this version, they aren’t shown while ‘Show my current location on the map’ is on.</item>
+        <item>Sunrise/sunset alerts may not arrive until new ones are scheduled.</item>
+    </string-array>
+    <string-array name="settings_location_withdraw_lines_map">
+        <item>We’ll turn off the display of your current location.</item>
+        <item>We’ll delete this feature’s entries from Location Usage History in the app.</item>
+        <item>If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</item>
+    </string-array>
+    <string-array name="settings_location_withdraw_lines_weather">
+        <item>Weather and sunrise/sunset may switch to the map center or not appear.</item>
+        <item>You may not receive sunrise/sunset alerts until new ones are scheduled.</item>
+        <item>We’ll delete your location saved for this feature.</item>
+        <item>We’ll delete this feature’s entries from Location Usage History in the app.</item>
+        <item>If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</item>
+    </string-array>
+    <string-array name="location_consent_info_lines">
+        <item>Your location is used only to provide these features.</item>
+        <item>The Company never stores your location together with information that identifies you.</item>
+        <item>To get weather, your location rounded to about 1 km is sent to Apple Weather (WeatherKit) through the Company’s server.</item>
+        <item>If sunrise/sunset alerts are on, alert times are recalculated from your last location even when the app is closed.</item>
+    </string-array>
+    <string-array name="location_consent_optional_lines">
+        <item>You can use all other features, such as the map and saved flight areas, without consenting.</item>
+        <item>You can withdraw consent anytime in Settings.</item>
+    </string-array>
+    <string-array name="settings_location_permission_lines">
+        <item>You can also turn off location permission in your device settings.</item>
+    </string-array>
 </resources>
