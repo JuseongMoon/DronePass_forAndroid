@@ -1,32 +1,44 @@
 package com.ScienceFiction.DronePassAndroid.feature.settings
 
+import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
 import com.ScienceFiction.DronePassAndroid.R
 import com.ScienceFiction.DronePassAndroid.core.location.SavedAlarmCenter
 import com.ScienceFiction.DronePassAndroid.service.SunAlarmBasis
 import com.ScienceFiction.DronePassAndroid.service.sunAlarmBasisFor
+import com.ScienceFiction.DronePassAndroid.ui.component.BulletBlockRes
 
 /**
- * 설정의 위치정보 설명과 P2 철회 창의 {바뀌는 것}(D-119 4-2·4-4 A-2).
+ * 위치정보 화면의 스위치 설명과 P2 철회 창(D-130, D-119 4-2·4-4를 개조식으로).
  * 원격 스위치 `features.p2ScreenMapBasis.enabled` 한 값으로 고르므로 A본과 B본이 섞이지 않는다.
  */
 internal data class LocationCopyRes(
-    @StringRes val mapDescription: Int,
-    @StringRes val weatherDescription: Int,
-    @StringRes val weatherWithdrawChange: Int,
+    val mapDescription: List<BulletBlockRes>,
+    val weatherDescription: List<BulletBlockRes>,
+    @ArrayRes val weatherWithdrawLines: Int,
 )
 
 internal fun locationCopyFor(p2ScreenMapBasisEnabled: Boolean): LocationCopyRes = if (p2ScreenMapBasisEnabled) {
     LocationCopyRes(
-        mapDescription = R.string.settings_location_desc_map_switch_on,
-        weatherDescription = R.string.settings_location_desc_weather_switch_on,
-        weatherWithdrawChange = R.string.settings_location_withdraw_weather_change_switch_on,
+        mapDescription = listOf(BulletBlockRes(null, R.array.settings_location_map_lines_switch_on)),
+        weatherDescription = listOf(
+            // 화면 기준은 이 항목과 관계없으므로 묶음 밖 맨 위에 둔다(v2 3-2B).
+            BulletBlockRes(null, R.array.settings_location_weather_switch_on_top_lines),
+            BulletBlockRes(R.string.settings_location_weather_heading_allowed, R.array.settings_location_weather_switch_on_allowed_lines),
+            BulletBlockRes(R.string.settings_location_weather_heading_off, R.array.settings_location_weather_switch_on_off_lines),
+            BulletBlockRes(R.string.settings_location_weather_heading_saved, R.array.settings_location_weather_saved_lines),
+        ),
+        weatherWithdrawLines = R.array.settings_location_withdraw_lines_weather_switch_on,
     )
 } else {
     LocationCopyRes(
-        mapDescription = R.string.settings_location_desc_map_switch_off,
-        weatherDescription = R.string.settings_location_desc_weather_switch_off,
-        weatherWithdrawChange = R.string.settings_location_withdraw_weather_change_switch_off,
+        mapDescription = listOf(BulletBlockRes(null, R.array.settings_location_map_lines_switch_off)),
+        weatherDescription = listOf(
+            BulletBlockRes(R.string.settings_location_weather_heading_allowed, R.array.settings_location_weather_switch_off_allowed_lines),
+            BulletBlockRes(R.string.settings_location_weather_heading_off, R.array.settings_location_weather_switch_off_off_lines),
+            BulletBlockRes(R.string.settings_location_weather_heading_saved, R.array.settings_location_weather_saved_lines),
+        ),
+        weatherWithdrawLines = R.array.settings_location_withdraw_lines_weather_switch_off,
     )
 }
 

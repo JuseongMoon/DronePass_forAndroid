@@ -32,7 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import com.ScienceFiction.DronePassAndroid.ui.component.BulletLines
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -122,9 +124,21 @@ fun LocationConsentScreen(
                         onCheckedChange = { weatherAndSunChecked = it },
                     )
                 }
-                ConsentBodyText(stringResource(R.string.location_consent_body_storage))
-                ConsentBodyText(stringResource(R.string.location_consent_body_transfer))
-                ConsentBodyText(stringResource(R.string.location_consent_body_optional), color = IosSecondaryLabel)
+                // D-130: 본문은 개조식(줄 하나에 사실 하나).
+                BulletLines(
+                    lines = stringArrayResource(R.array.location_consent_info_lines).toList(),
+                    fontSize = 16.sp,
+                    lineHeight = 23.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    lineSpacing = 6.dp,
+                )
+                BulletLines(
+                    lines = stringArrayResource(R.array.location_consent_optional_lines).toList(),
+                    fontSize = 16.sp,
+                    lineHeight = 23.sp,
+                    color = IosSecondaryLabel,
+                    lineSpacing = 6.dp,
+                )
 
                 ConsentCheckboxRow(
                     text = stringResource(R.string.location_consent_age),

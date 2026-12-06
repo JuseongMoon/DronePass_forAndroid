@@ -142,8 +142,17 @@ class SettingsScreenContractTest {
             "app/src/main/java/com/ScienceFiction/DronePassAndroid/feature/settings/SettingsScreen.kt",
         ).readText()
 
-        // iOS SettingView 처럼 chevron 은 KP·날씨 행에만 둔다(내 정보 행은 버튼 행).
-        assertEquals(2, Regex("showChevron = true").findAll(source).count())
+        // iOS SettingView 처럼 chevron 은 KP·날씨 행과, 한 단계 안으로 들어가는 위치정보 행(D-130)에만 둔다
+        // (내 정보 행은 버튼 행).
+        assertEquals(3, Regex("showChevron = true").findAll(source).count())
+        assertAppearsInOrder(
+            source = source,
+            tokens = listOf(
+                "R.string.settings_section_location",
+                "showChevron = true",
+                "onClick = { showLocationSettings = true }",
+            ),
+        )
         assertAppearsInOrder(
             source = source,
             tokens = listOf(

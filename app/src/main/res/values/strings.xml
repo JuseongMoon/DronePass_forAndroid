@@ -912,8 +912,6 @@
     <string name="location_consent_body_intro">DronePass는 아래 기능에 기기의 현재 위치를 사용합니다.</string>
     <string name="location_consent_item_map">지도에 현재 위치 표시</string>
     <string name="location_consent_item_weather">현재 위치의 날씨·일출/일몰 정보와 알림</string>
-    <string name="location_consent_body_storage">현재 위치는 이 기능을 제공하는 데만 쓰며, 회사는 위치를 이용자를 식별할 수 있는 정보와 함께 저장하지 않습니다.</string>
-    <string name="location_consent_body_optional">동의하지 않아도 지도, 비행 구역 저장 등 다른 기능은 그대로 이용할 수 있습니다. 동의는 설정에서 언제든 철회할 수 있습니다.</string>
     <string name="location_consent_age">만 14세 이상입니다 (만 14세 미만은 위치 기능을 이용할 수 없습니다)</string>
     <string name="location_consent_view_terms">위치기반서비스 이용약관 전문 보기</string>
     <string name="location_consent_agree">동의하고 계속</string>
@@ -922,7 +920,6 @@
     <string name="weather_basis_map_center">기준: 지도에서 보는 곳</string>
     <string name="settings_section_location">위치정보</string>
     <string name="settings_location_withdraw">철회</string>
-    <string name="settings_location_os_hint">기기 설정에서 위치 권한도 끌 수 있습니다.</string>
     <string name="settings_location_open_settings">기기 설정 열기</string>
     <string name="settings_location_history">위치정보 이용 기록</string>
     <string name="settings_location_history_empty">최근 6개월간 기록이 없습니다.</string>
@@ -960,7 +957,6 @@
     <string name="terms_notice_disagree">개정 이용약관에 동의하지 않으시면 위약금 없이 회원 탈퇴로 이용계약을 해지할 수 있고, Pro를 구독 중이면 남은 기간을 환급해 드립니다(설정 &gt; 구독 관리 &gt; 해지·환불 요청). 구독은 앱마켓에서 따로 해지해야 합니다.</string>
     <string name="terms_notice_view_terms">이용약관 보기</string>
     <string name="terms_notice_view_privacy">개인정보 처리방침 보기</string>
-    <string name="location_consent_body_transfer">날씨를 받기 위해 약 1km 단위로 반올림한 위치를 회사 서버를 거쳐 Apple 날씨(WeatherKit)로 보내며, 일출·일몰 알림을 켜면 앱이 닫혀 있어도 마지막 위치로 알림 시각을 다시 계산합니다.</string>
     <string name="weather_basis_device_location">기준: 기기의 실제 위치 · 지도를 옮겨도 바뀌지 않음</string>
     <string name="location_usage_recipient_none">없음</string>
     <string name="location_usage_recipient_weatherkit">회사 서버 경유 Apple(WeatherKit)</string>
@@ -996,21 +992,99 @@
     <string name="subscription_mail_unavailable">메일 앱을 열 수 없습니다. support@sciencefiction.co.kr 로 보내 주세요.</string>
     <string name="business_info_hosting_label">호스팅서비스 제공자</string>
     <string name="terms_notice_item_refund">• 결제·갱신 후 7일 이내 전액 환불, 그 뒤 해지하면 남은 기간 환급(위약금 없음)</string>
-    <string name="settings_location_withdraw_message_map">지도 현재 위치 표시 동의를 철회할까요? 지도에서 기기의 실제 위치 표시와 \'내 위치\' 버튼을 끄고, 버튼으로 옮겨 저장한 위치와 앱의 위치정보 이용 기록에 있는 이 기능의 항목을 삭제합니다. 이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</string>
-    <string name="settings_location_withdraw_message_weather">현재 위치 날씨·일출/일몰 동의를 철회할까요? %1$s 일출·일몰 알림은 새로 예약될 때까지 오지 않을 수 있습니다. \'내 위치\' 버튼이 사라지고, 이 기능에 쓰려고 저장한 기기의 위치(\'내 위치\' 버튼으로 옮겨 저장한 위치 포함)와 앱의 위치정보 이용 기록에 있는 이 기능의 항목을 삭제합니다. 이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</string>
     <string name="location_usage_request_contact">위치정보 열람·정정·동의 철회 등 요청: support@sciencefiction.co.kr</string>
     <string name="settings_sun_alarm_basis_device">알림 기준: 기기의 실제 위치</string>
     <string name="settings_sun_alarm_basis_map">알림 기준: 마지막으로 지도를 옮긴 곳</string>
     <!-- D-119: 3.6.8 확정 문구(v2). 글자를 바꾸지 않는다. -->
-    <string name="settings_location_desc_map_switch_off">켜면 지도에 기기의 실제 위치(현재 위치)를 점으로 표시합니다. 앱이 스스로 지도를 옮기거나 따라가지 않습니다. 끄면 표시하지 않습니다. \'내 위치\' 버튼은 \'현재 위치의 날씨·일출/일몰 정보와 알림\'도 켜고 기기의 위치 권한을 허용한 경우에만 보이며, 누르면 지도를 기기의 실제 위치로 한 번 옮깁니다.\n지도를 옮기면(\'내 위치\' 버튼으로 옮긴 경우 포함) 그곳이 다음에 앱을 열 때의 시작 위치로 기기에 저장됩니다. 화면의 날씨·일출/일몰과 일출·일몰 알림의 기준은 이 항목과 관계없이 \'현재 위치의 날씨·일출/일몰 정보와 알림\'의 설명을 따릅니다.</string>
-    <string name="settings_location_desc_weather_switch_off">켜고 기기의 위치 권한을 허용하면 기기의 실제 위치(현재 위치)를 기준으로 화면의 날씨·일출/일몰을 표시하고 일출·일몰 알림을 예약합니다. 지도를 옮겨도 이 기준은 바뀌지 않습니다.\n끄거나 기기의 위치 권한이 꺼져 있으면 화면의 날씨·일출/일몰은 지도에서 보는 곳을, 일출·일몰 알림은 마지막으로 지도를 옮긴 곳을 기준으로 합니다. 지도를 옮긴 곳이 저장돼 있지 않으면 알림은 예약되지 않으며, 기준이 바뀐 뒤에는 새로 예약될 때까지 알림이 오지 않을 수 있습니다.\n끄거나 위치 권한이 꺼져 있으면 \'내 위치\' 버튼은 보이지 않습니다. 끄면 버튼으로 옮겨 저장된 위치를 지웁니다. 위치 권한만 꺼져 있는 동안에는 그 위치를 지우지 않지만 시작 위치나 알림 기준으로 쓰지 않으며, 권한을 다시 허용하면 다시 씁니다.</string>
-    <string name="settings_location_desc_map_switch_on">켜면 지도에 기기의 실제 위치(현재 위치)를 점으로 표시합니다. 앱이 스스로 지도를 옮기거나 따라가지 않습니다. 끄면 표시하지 않습니다. \'내 위치\' 버튼은 \'현재 위치의 날씨·일출/일몰 정보와 알림\'도 켜고 기기의 위치 권한을 허용한 경우에만 보입니다. 이 버튼으로 옮긴 곳은 날씨·일출/일몰의 기준이 되어 기기의 실제 위치를 날씨 조회에 쓰기 때문입니다.\n화면의 날씨·일출/일몰은 이 항목과 관계없이 지도에서 보는 곳을 기준으로 합니다. 지도를 옮기면 그곳이 새 기준이 되고, 다음에 앱을 열 때의 시작 위치로 기기에 저장됩니다. \'내 위치\' 버튼으로 옮기면 그때의 기기 위치가 기준이 되며 같은 방식으로 저장됩니다. 일출·일몰 알림의 기준은 \'현재 위치의 날씨·일출/일몰 정보와 알림\'의 설명을 따릅니다.</string>
-    <string name="settings_location_desc_weather_switch_on">켜고 기기의 위치 권한을 허용하면 기기의 실제 위치(현재 위치)를 기준으로 일출·일몰 알림을 예약합니다. 화면의 날씨·일출/일몰은 이 항목과 관계없이 지도에서 보는 곳을 기준으로 합니다.\n끄거나 기기의 위치 권한이 꺼져 있으면 일출·일몰 알림은 마지막으로 지도를 옮긴 곳을 기준으로 예약합니다. 지도를 옮긴 곳이 저장돼 있지 않으면 알림은 예약되지 않으며, 기준이 바뀐 뒤에는 새로 예약될 때까지 알림이 오지 않을 수 있습니다.\n끄거나 위치 권한이 꺼져 있으면 \'내 위치\' 버튼은 보이지 않습니다. 끄면 버튼으로 옮겨 저장된 위치를 지웁니다. 위치 권한만 꺼져 있는 동안에는 그 위치를 지우지 않지만 시작 위치나 알림 기준으로 쓰지 않으며, 권한을 다시 허용하면 다시 씁니다.</string>
     <string name="settings_sun_alarm_basis_map_none_saved">알림 기준: 마지막으로 지도를 옮긴 곳 · 아직 없어 예약되지 않음</string>
-    <string name="settings_location_withdraw_weather_change_switch_off">화면의 날씨·일출/일몰은 지도에서 보는 곳 기준으로, 일출·일몰 알림은 마지막으로 지도를 옮긴 곳 기준으로 바뀝니다.</string>
-    <string name="settings_location_withdraw_weather_change_switch_on">일출·일몰 알림이 마지막으로 지도를 옮긴 곳 기준으로 바뀝니다.</string>
     <string name="settings_sun_alarm_no_saved_center_notice">지도를 손으로 옮기거나 저장한 도형으로 옮기면 그 위치의 새 시각을 받아 알림 예약을 시도합니다.</string>
     <string name="weather_error_device_location_not_received">기기의 실제 위치를 아직 받지 못해 날씨를 표시할 수 없습니다.</string>
     <string name="notification_sun_basis_device">(기기의 실제 위치 기준)</string>
     <string name="notification_sun_basis_map">(마지막으로 지도를 옮긴 곳 기준)</string>
+    <!-- D-130 위치정보 설정 개편: regulatory v2 검토본(대표 확정 전). 줄 하나가 item 하나다. "- "로 시작하면 위 줄의 하위 줄. -->
+    <string name="settings_location_permission_header">기기 위치 권한</string>
+    <string name="settings_location_weather_heading_allowed">켜고 기기의 위치 권한을 허용하면</string>
+    <string name="settings_location_weather_heading_off">끄거나 기기의 위치 권한이 꺼져 있으면</string>
+    <string name="settings_location_weather_heading_saved">저장된 위치</string>
+    <string name="settings_location_withdraw_title_map">지도 현재 위치 표시 동의를 철회할까요?</string>
+    <string name="settings_location_withdraw_title_weather">현재 위치 날씨·일출/일몰 동의를 철회할까요?</string>
+    <string-array name="location_consent_info_lines">
+        <item>현재 위치는 이 기능을 제공하는 데만 씁니다.</item>
+        <item>회사는 위치를 이용자를 식별할 수 있는 정보와 함께 저장하지 않습니다.</item>
+        <item>날씨를 받기 위해 약 1km 단위로 반올림한 위치를 회사 서버를 거쳐 Apple 날씨(WeatherKit)로 보냅니다.</item>
+        <item>일출·일몰 알림을 켜면 앱이 닫혀 있어도 마지막 위치로 알림 시각을 다시 계산합니다.</item>
+    </string-array>
+    <string-array name="location_consent_optional_lines">
+        <item>동의하지 않아도 지도, 비행 구역 저장 등 다른 기능은 그대로 이용할 수 있습니다.</item>
+        <item>동의는 설정에서 언제든 철회할 수 있습니다.</item>
+    </string-array>
+    <string-array name="settings_location_permission_lines">
+        <item>기기 설정에서 위치 권한도 끌 수 있습니다.</item>
+    </string-array>
+    <string-array name="settings_location_map_lines_switch_off">
+        <item>켜면 지도에 기기의 실제 위치(현재 위치)를 점으로 표시합니다. 끄면 표시하지 않습니다.</item>
+        <item>앱이 스스로 지도를 옮기거나 따라가지 않습니다.</item>
+        <item>\'내 위치\' 버튼</item>
+        <item>- \'현재 위치의 날씨·일출/일몰 정보와 알림\'도 켜고 기기의 위치 권한을 허용한 경우에만 보입니다.</item>
+        <item>- 누르면 지도를 기기의 실제 위치로 한 번 옮깁니다.</item>
+        <item>지도를 옮긴 곳(\'내 위치\' 버튼으로 옮긴 곳 포함)은 다음에 앱을 열 때의 시작 위치로 기기에 저장됩니다.</item>
+        <item>화면의 날씨·일출/일몰과 일출·일몰 알림의 기준은 이 항목과 관계없이 \'현재 위치의 날씨·일출/일몰 정보와 알림\'의 설명을 따릅니다.</item>
+    </string-array>
+    <string-array name="settings_location_map_lines_switch_on">
+        <item>켜면 지도에 기기의 실제 위치(현재 위치)를 점으로 표시합니다. 끄면 표시하지 않습니다.</item>
+        <item>앱이 스스로 지도를 옮기거나 따라가지 않습니다.</item>
+        <item>\'내 위치\' 버튼</item>
+        <item>- \'현재 위치의 날씨·일출/일몰 정보와 알림\'도 켜고 기기의 위치 권한을 허용한 경우에만 보입니다.</item>
+        <item>- 이 버튼으로 옮긴 곳은 날씨·일출/일몰의 기준이 되어 기기의 실제 위치를 날씨 조회에 쓰기 때문입니다.</item>
+        <item>화면의 날씨·일출/일몰은 이 항목과 관계없이 지도에서 보는 곳이 기준입니다.</item>
+        <item>지도를 옮기면 그곳이 새 기준이 되고, 다음에 앱을 열 때의 시작 위치로 기기에 저장됩니다. \'내 위치\' 버튼으로 옮기면 그때의 기기 위치가 기준이 되며 같은 방식으로 저장됩니다.</item>
+        <item>일출·일몰 알림의 기준은 \'현재 위치의 날씨·일출/일몰 정보와 알림\'의 설명을 따릅니다.</item>
+    </string-array>
+    <string-array name="settings_location_weather_switch_off_allowed_lines">
+        <item>화면의 날씨·일출/일몰: 기기의 실제 위치(현재 위치) 기준. 지도를 옮겨도 바뀌지 않습니다.</item>
+        <item>일출·일몰 알림: 기기의 실제 위치 기준</item>
+    </string-array>
+    <string-array name="settings_location_weather_switch_off_off_lines">
+        <item>화면의 날씨·일출/일몰: 지도에서 보는 곳 기준</item>
+        <item>일출·일몰 알림: 마지막으로 지도를 옮긴 곳 기준. 저장된 곳이 없으면 예약되지 않습니다.</item>
+        <item>기준이 바뀐 뒤에는 새로 예약될 때까지 알림이 오지 않을 수 있습니다.</item>
+        <item>\'내 위치\' 버튼이 보이지 않습니다.</item>
+    </string-array>
+    <string-array name="settings_location_weather_saved_lines">
+        <item>이 항목을 끄면 \'내 위치\' 버튼으로 옮겨 저장된 위치를 지웁니다.</item>
+        <item>위치 권한만 꺼져 있는 동안에는 지우지 않지만 시작 위치나 알림 기준으로 쓰지 않습니다. 권한을 다시 허용하면 다시 씁니다.</item>
+    </string-array>
+    <string-array name="settings_location_weather_switch_on_top_lines">
+        <item>화면의 날씨·일출/일몰은 이 항목과 관계없이 지도에서 보는 곳 기준입니다.</item>
+    </string-array>
+    <string-array name="settings_location_weather_switch_on_allowed_lines">
+        <item>일출·일몰 알림: 기기의 실제 위치(현재 위치) 기준</item>
+    </string-array>
+    <string-array name="settings_location_weather_switch_on_off_lines">
+        <item>일출·일몰 알림: 마지막으로 지도를 옮긴 곳 기준. 저장된 곳이 없으면 예약되지 않습니다.</item>
+        <item>기준이 바뀐 뒤에는 새로 예약될 때까지 알림이 오지 않을 수 있습니다.</item>
+        <item>\'내 위치\' 버튼이 보이지 않습니다.</item>
+    </string-array>
+    <string-array name="settings_location_withdraw_lines_map">
+        <item>지도에서 기기의 실제 위치 표시와 \'내 위치\' 버튼을 끕니다.</item>
+        <item>\'내 위치\' 버튼으로 옮겨 저장한 위치를 삭제합니다.</item>
+        <item>앱의 위치정보 이용 기록에서 이 기능의 항목을 삭제합니다.</item>
+        <item>이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</item>
+    </string-array>
+    <string-array name="settings_location_withdraw_lines_weather_switch_off">
+        <item>화면의 날씨·일출/일몰은 지도에서 보는 곳 기준으로 바뀝니다.</item>
+        <item>일출·일몰 알림은 마지막으로 지도를 옮긴 곳 기준으로 바뀝니다. 새로 예약될 때까지 오지 않을 수 있습니다.</item>
+        <item>\'내 위치\' 버튼이 사라집니다.</item>
+        <item>이 기능에 쓰려고 저장한 기기의 위치(\'내 위치\' 버튼으로 옮겨 저장한 위치 포함)를 삭제합니다.</item>
+        <item>앱의 위치정보 이용 기록에서 이 기능의 항목을 삭제합니다.</item>
+        <item>이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</item>
+    </string-array>
+    <string-array name="settings_location_withdraw_lines_weather_switch_on">
+        <item>일출·일몰 알림은 마지막으로 지도를 옮긴 곳 기준으로 바뀝니다. 새로 예약될 때까지 오지 않을 수 있습니다.</item>
+        <item>\'내 위치\' 버튼이 사라집니다.</item>
+        <item>이 기능에 쓰려고 저장한 기기의 위치(\'내 위치\' 버튼으로 옮겨 저장한 위치 포함)를 삭제합니다.</item>
+        <item>앱의 위치정보 이용 기록에서 이 기능의 항목을 삭제합니다.</item>
+        <item>이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</item>
+    </string-array>
+    <string name="settings_location_summary">켜짐 %2$d개 중 %1$d개</string>
 </resources>
