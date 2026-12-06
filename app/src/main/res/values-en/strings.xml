@@ -763,7 +763,7 @@
     <string name="weather_error_location_permission">Location permission is required</string>
     <string name="weather_error_location_unavailable">Unable to get location</string>
     <string name="settings_sun_alarm_pending_notice">You may not receive sunrise/sunset alerts until new ones are scheduled. Previously scheduled alerts may still arrive.</string>
-    <string name="weather_error_no_location_for_weather">There’s no location to use for weather right now.</string>
+    <string name="weather_error_no_location_for_weather">There’s no location to use for weather. Moving the map won’t set one right now.</string>
 
     <string name="kp_navigation_title">KP Index Forecast</string>
     <string name="kp_section_current">Current KP Index</string>
@@ -914,7 +914,7 @@
     <string name="location_consent_required_message">Location consent is required to use current-location features.</string>
     <string name="location_consent_required_review">Review Consent</string>
     <string name="location_current_location_button">Current location</string>
-    <string name="weather_basis_map_center">Based on map center</string>
+    <string name="weather_basis_map_center">Based on the map center</string>
     <string name="settings_section_location">Location Data</string>
     <string name="settings_location_withdraw">Withdraw</string>
     <string name="settings_location_os_hint">You can also turn off location permission in your device settings.</string>
