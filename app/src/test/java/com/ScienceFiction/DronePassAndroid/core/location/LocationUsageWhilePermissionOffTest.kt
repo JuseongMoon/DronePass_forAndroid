@@ -16,10 +16,11 @@ import java.io.File
 /**
  * regulatory J-9 3-4: OS 위치 권한만 끈 동안(일시 중지)은 위치 이용 기록을 새로 남기지 않는다.
  *
- * 기록을 남기는 곳은 세 군데다.
+ * 기록을 남기는 곳은 네 군데다.
  * 1. [DeviceLocationReader.read]: 기기 위치를 읽은 경우만(내 위치 버튼, 알림을 켤 때·앞에 올 때의 새 위치).
  * 2. 지도에 현재 위치 점을 띄울 때(`MapViewModel.onDeviceLocationShown`): 동의와 권한이 있을 때만 부른다.
  * 3. 알림용으로 남긴 위치를 쓸 때(`NotificationScheduleRestorer`): 알림 기준이 내 위치일 때만이다.
+ * 4. '내 위치' 버튼으로 옮긴 중심으로 화면 날씨를 받을 때(`WeatherViewModel`, D-118): P1·P2와 권한이 있을 때만이다.
  * 동의(P1·P2)는 그대로 두고 권한만 끈 상태에서 각 경로가 기록을 남기지 않는지 본다.
  */
 class LocationUsageWhilePermissionOffTest {
@@ -80,8 +81,15 @@ class LocationUsageWhilePermissionOffTest {
         store.weatherBasisCenter()
         store.isUsable()
         store.onMapCenterChanged(buttonCenter, origin = MapCenterOrigin.LOCATION_BUTTON)
+        // 화면에 남은 버튼 자리 날씨는 막지 않되 기록하지 않는다(J-9 3-2·3-4).
+        assertTrue(requireNotNull(store.weatherBasis()).fromLocationButton)
+        assertTrue(!store.isLocationButtonCenterRecordable())
 
         assertTrue(repository.usageRecords.first().isEmpty())
+
+        // 권한을 다시 켜면 기록할 수 있다.
+        granted = true
+        assertTrue(store.isLocationButtonCenterRecordable())
     }
 
     @Test
@@ -109,10 +117,18 @@ class LocationUsageWhilePermissionOffTest {
             setOf(
                 "core/location/DeviceLocationReader.kt",
                 "feature/map/MapViewModel.kt",
+                "feature/weather/WeatherViewModel.kt",
                 "service/NotificationScheduleRestorer.kt",
             ),
             callers,
         )
+
+        // 4. 버튼 출처 중심 날씨의 P2 기록(D-118)은 P1·P2 동의와 권한을 확인한 뒤에만 남긴다.
+        val weather = File(base, "feature/weather/WeatherViewModel.kt").readText()
+        assertEquals(1, Regex("""\.recordUsage\(""").findAll(weather).count())
+        val buttonRecord = weather.substringAfter("private suspend fun recordLocationButtonWeatherUsage()")
+            .substringBefore("\n    }\n")
+        assertTrue(buttonRecord.indexOf("mapCenterStore.isLocationButtonCenterRecordable()") in 0 until buttonRecord.indexOf(".recordUsage("))
 
         // 1. 위치를 실제로 읽은 뒤에만 기록한다(권한이 없으면 그 전에 PermissionDenied 로 끝난다).
         val reader = File(base, "core/location/DeviceLocationReader.kt").readText()

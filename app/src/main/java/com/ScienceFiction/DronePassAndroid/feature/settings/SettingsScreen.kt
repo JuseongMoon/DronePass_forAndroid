@@ -1,4 +1,7 @@
 package com.ScienceFiction.DronePassAndroid.feature.settings
+import com.ScienceFiction.DronePassAndroid.core.location.hasLocationPermission
+import com.ScienceFiction.DronePassAndroid.service.SunAlarmBasis
+import com.ScienceFiction.DronePassAndroid.service.sunAlarmBasisFor
 import com.ScienceFiction.DronePassAndroid.subscription.restoreResultMessageRes
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -208,6 +211,19 @@ private fun SettingsMainContent(
     val locationConsentViewModel: LocationConsentSettingsViewModel = hiltViewModel()
     val currentLocationConsent by locationConsentViewModel.currentLocationAllowed.collectAsStateWithLifecycle()
     val weatherAndSunConsent by locationConsentViewModel.weatherAndSunAllowed.collectAsStateWithLifecycle()
+    // OS 위치 권한. 설정 앱에서 바꾸고 돌아올 수 있어 화면이 다시 보일 때마다 확인한다(알림 기준 표시용).
+    val settingsContext = LocalContext.current
+    val settingsLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var locationPermissionGranted by remember { mutableStateOf(hasLocationPermission(settingsContext)) }
+    DisposableEffect(settingsLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                locationPermissionGranted = hasLocationPermission(settingsContext)
+            }
+        }
+        settingsLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { settingsLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val locationUsageRecords by locationConsentViewModel.usageRecords.collectAsStateWithLifecycle()
     val locationInstallId by locationConsentViewModel.installId.collectAsStateWithLifecycle()
     var locationPurposeToWithdraw by remember { mutableStateOf<LocationPurpose?>(null) }
@@ -402,6 +418,19 @@ private fun SettingsMainContent(
                         subtitle = stringResource(R.string.settings_sunset_alarm_subtitle),
                         checked = sunsetAlarmEnabled,
                         onCheckedChange = { settingsViewModel.toggleSunsetAlarm(it) },
+                    )
+                    // 일출·일몰 알림의 기준(D-118 가안, regulatory 5절): P2 동의와 권한이 있으면 기기의 실제 위치,
+                    // 아니면 마지막으로 옮긴 지도 위치. 알림 복구 담당과 같은 규칙(sunAlarmBasisFor)으로 고른다.
+                    SubscriptionCaptionRow(
+                        stringResource(
+                            if (sunAlarmBasisFor(weatherAndSunConsent, locationPermissionGranted, mapCenterAvailable = true) ==
+                                SunAlarmBasis.DEVICE
+                            ) {
+                                R.string.settings_sun_alarm_basis_device
+                            } else {
+                                R.string.settings_sun_alarm_basis_map
+                            },
+                        ),
                     )
             }
 

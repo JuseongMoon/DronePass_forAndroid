@@ -14,6 +14,12 @@ data class RemoteSubscriptionConfig(
      * `minSupportedVersion` 처럼 이번 실행에서 받은 설정에만 적용한다(저장본에는 남기지 않는다).
      */
     val proClaimEnabled: Boolean = false,
+    /**
+     * `features.p2ScreenMapBasis.enabled`(D-118, iOS와 같은 키). 값이 없거나 읽지 못하면 false.
+     * false 면 날씨·일출/일몰(P2) 동의와 권한이 있는 이용자의 화면 날씨는 기기의 실제 위치 기준이고,
+     * true 면(30일 공지 뒤 웹이 켠다) 모든 이용자가 지도 화면 위치 기준이다(D-117).
+     */
+    val p2ScreenMapBasisEnabled: Boolean = false,
 ) {
     companion object {
         const val URL = "https://sciencefiction.co.kr/dronepass/config/limits.json"
@@ -43,7 +49,16 @@ data class RemoteSubscriptionConfig(
             val uploadEnabled = locationAudit?.get("uploadEnabled") as? Boolean ?: false
             val proClaim = (root["features"] as? Map<*, *>)?.get("proClaim") as? Map<*, *>
             val proClaimEnabled = proClaim?.get("enabled") as? Boolean ?: false
-            return RemoteSubscriptionConfig(limits, cutoff, minimum?.takeIf { it.isNotEmpty() }, uploadEnabled, proClaimEnabled)
+            val p2ScreenMapBasis = (root["features"] as? Map<*, *>)?.get("p2ScreenMapBasis") as? Map<*, *>
+            val p2ScreenMapBasisEnabled = p2ScreenMapBasis?.get("enabled") as? Boolean ?: false
+            return RemoteSubscriptionConfig(
+                limits,
+                cutoff,
+                minimum?.takeIf { it.isNotEmpty() },
+                uploadEnabled,
+                proClaimEnabled,
+                p2ScreenMapBasisEnabled,
+            )
         }
     }
 }

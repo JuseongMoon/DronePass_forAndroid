@@ -40,7 +40,8 @@ class MapCenterBlockTest {
     private class Process(dataStore: DataStore<Preferences>) {
         val block = MapCenterBlock()
         val consent = LocationConsentRepository(dataStore)
-        val store = MapCenterStore(dataStore, block, LocationPermissionStatus { true })
+        // 저장 규칙 자체를 보는 시험이라 동의 조건이 없는 정책(나안)으로 둔다. D-118 기본(가1)은 따로 본다.
+        val store = MapCenterStore(dataStore, block, LocationPermissionStatus { true }, LocationButtonPolicy(LocationButtonVisibility.ALWAYS, false))
     }
 
     @Test
@@ -372,10 +373,30 @@ class MapCenterBlockTest {
     }
 
     @Test
-    fun `the default policy keeps the D-115 behavior`() {
+    fun `the default policy is Ga1 of D-118`() {
         val policy = LocationButtonPolicy()
-        assertEquals(LocationButtonVisibility.ALWAYS, policy.visibility)
-        assertFalse(policy.buttonCenterNeedsWeatherConsent)
+        assertEquals(LocationButtonVisibility.WEATHER_CONSENT_ONLY, policy.visibility)
+        assertTrue(policy.buttonCenterNeedsWeatherConsent)
+    }
+
+    @Test
+    fun `a button center basis is marked so its weather is recorded as P2`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val consent = LocationConsentRepository(dataStore)
+        val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { true })
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+
+        store.onMapCenterChanged(chosen)
+        assertFalse(requireNotNull(store.weatherBasis()).fromLocationButton)
+        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+        assertEquals(MapWeatherBasis(other, fromLocationButton = true), store.weatherBasis())
+        assertTrue(store.isLocationButtonCenterRecordable())
+        // 새 프로세스(화면 중심 없음)에서도 저장된 버튼 중심이면 버튼 출처다.
+        val next = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { true })
+        assertEquals(MapWeatherBasis(other, fromLocationButton = true), next.weatherBasis())
+        // 손으로 옮기면 손 출처다.
+        store.onMapCenterChanged(chosen)
+        assertFalse(requireNotNull(store.weatherBasis()).fromLocationButton)
     }
 
     @Test
@@ -423,17 +444,68 @@ class MapCenterBlockTest {
         assertTrue(buttonMove.contains("MapCenterOrigin.LOCATION_BUTTON"))
     }
 
-    /** D-117: 화면 날씨·일출/일몰은 위치 동의와 관계없이 지도 중심이다. 화면은 기기 위치를 읽지 않는다. */
+    /**
+     * 시나리오 5-5(regulatory 4-2): 같은 실행 중 권한을 다시 허용해도 카메라를 옮기지 않고, 화면 기준을 버튼 값으로 바꾸지
+     * 않는다(보이는 중심 그대로). 버튼 값은 다음 실행의 시작 위치와 알림 기준으로만 돌아온다.
+     */
     @Test
-    fun `the weather screen never reads the device location`() {
+    fun `granting the permission again in the same run keeps the visible center and does not move the camera`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val consent = LocationConsentRepository(dataStore)
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        var granted = true
+        MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }).apply {
+            onMapCenterChanged(chosen)
+            onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+        }
+
+        // 권한을 끈 채 다시 연 실행: 손·도형 중심에서 시작해 화면에 그 중심이 보인다.
+        granted = false
+        val run = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted })
+        assertEquals(chosen, run.lastViewedCenter())
+        run.onMapCenterChanged(chosen, movedFromAppStart = false)
+
+        // 같은 실행 중 권한을 다시 허용: 화면 기준은 보이는 중심 그대로(버튼 값 아님).
+        granted = true
+        assertEquals(MapWeatherBasis(chosen, fromLocationButton = false), run.weatherBasis())
+        // 다음 실행부터 버튼 위치에서 시작한다.
+        assertEquals(other, MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { true }).lastViewedCenter())
+
+        // 카메라: 권한·동의를 받은 직후 경로에는 카메라를 옮기는 호출이 없다.
+        val root = listOf("src/main/java", "app/src/main/java")
+            .map { java.io.File(java.io.File(requireNotNull(System.getProperty("user.dir"))), it) }
+            .first { it.isDirectory }
+        val screen = java.io.File(root, "com/ScienceFiction/DronePassAndroid/feature/map/MapScreen.kt").readText()
+        val permissionEffect = screen.substringAfter("LaunchedEffect(locationPermissionGranted) {").substringBefore("\n    }\n")
+        val trackingEffect = screen.substringAfter("LaunchedEffect(locationUsable, mapReady) {").substringBefore("\n    }\n")
+        val initialEffect = screen.substringAfter("var initialCameraResolved").substringBefore("LaunchedEffect(locationUsable")
+        for (block in listOf(permissionEffect, trackingEffect)) {
+            assertFalse(block.contains("cameraPosition"))
+            assertFalse(block.contains("moveCamera"))
+            assertFalse(block.contains("moveCameraTo"))
+        }
+        // 첫 카메라는 지도를 만든 뒤 한 번뿐이다(권한을 받아도 다시 정하지 않는다).
+        assertTrue(initialEffect.contains("if (!mapReady || initialCameraResolved) return@LaunchedEffect"))
+        assertTrue(initialEffect.contains("LaunchedEffect(mapReady) {"))
+    }
+
+    /**
+     * D-118: 화면 날씨가 기기 위치를 읽는 것은 화면 기준 스위치가 꺼져 있고 P2 동의와 권한이 있을 때뿐이다.
+     * 그 밖에는 지도 화면 위치이고, 기기 위치 기준일 때는 지도를 옮겨도 다시 받지 않는다.
+     */
+    @Test
+    fun `the weather screen reads the device location only for P2 users while the switch is off`() {
         val root = listOf("src/main/java", "app/src/main/java")
             .map { java.io.File(java.io.File(requireNotNull(System.getProperty("user.dir"))), it) }
             .first { it.isDirectory }
         val weather = java.io.File(root, "com/ScienceFiction/DronePassAndroid/feature/weather/WeatherViewModel.kt").readText()
-        assertFalse(weather.contains("DeviceLocationReader"))
-        assertFalse(weather.contains("WeatherRequestSource.DEVICE"))
+        assertEquals(1, Regex("""deviceLocationReader\.read\(""").findAll(weather).count())
         val fetch = weather.substringAfter("private suspend fun fetchCurrentLocationAndWeather").substringBefore("\n    }\n")
-        assertTrue(fetch.contains("mapCenterStore.weatherBasisCenter()"))
+        val gate = "if (!RemoteFeatureFlags.p2ScreenMapBasisEnabled.value && requestGuard.allows(WeatherRequestSource.DEVICE)) {"
+        assertTrue(fetch.indexOf(gate) in 0 until fetch.indexOf("deviceLocationReader.read("))
+        assertTrue(fetch.contains("mapCenterStore.weatherBasis()"))
+        val settled = weather.substringAfter("fun onMapCenterSettled()").substringBefore("\n    }\n")
+        assertTrue(settled.contains("if (basisKind == WeatherBasisKind.DEVICE) return"))
     }
 
     private class FailingDataStore : DataStore<Preferences> {

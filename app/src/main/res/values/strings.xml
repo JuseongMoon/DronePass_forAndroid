@@ -968,7 +968,8 @@
     <string name="terms_notice_view_terms">이용약관 보기</string>
     <string name="terms_notice_view_privacy">개인정보 처리방침 보기</string>
     <string name="location_consent_body_transfer">날씨를 받기 위해 약 1km 단위로 반올림한 위치를 회사 서버를 거쳐 Apple 날씨(WeatherKit)로 보내며, 일출·일몰 알림을 켜면 앱이 닫혀 있어도 마지막 위치로 알림 시각을 다시 계산합니다.</string>
-    <string name="weather_basis_current_location">현재 위치 기준</string>
+    <!-- D-118 임시 문자열(문구 확정 전). '현재 위치'라는 낱말은 쓰지 않는다. -->
+    <string name="weather_basis_device_location">기기의 실제 위치 기준</string>
     <string name="location_usage_recipient_none">없음</string>
     <string name="location_usage_recipient_weatherkit">회사 서버 경유 Apple(WeatherKit)</string>
     <string name="location_usage_install_id">설치 ID</string>
@@ -1006,4 +1007,7 @@
     <string name="settings_location_withdraw_message_map">지도 현재 위치 표시 동의를 철회할까요? 지도에서 현재 위치 표시를 끄고, 앱의 위치정보 이용 기록에서 이 기능의 항목을 삭제합니다. 이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</string>
     <string name="settings_location_withdraw_message_weather">현재 위치 날씨·일출/일몰 동의를 철회할까요? 날씨와 일출·일몰이 지도 중심 기준으로 바뀌거나 표시되지 않을 수 있습니다. 일출·일몰 알림은 새로 예약될 때까지 오지 않을 수 있습니다. 이 기능에 쓰려고 저장한 내 위치와 앱의 위치정보 이용 기록에 있는 이 기능의 항목을 삭제합니다. 이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</string>
     <string name="location_usage_request_contact">위치정보 열람·정정·동의 철회 등 요청: support@sciencefiction.co.kr</string>
+    <!-- D-118 임시 문자열(문구 확정 전): 설정의 일출·일몰 알림 기준 -->
+    <string name="settings_sun_alarm_basis_device">알림 기준: 기기의 실제 위치</string>
+    <string name="settings_sun_alarm_basis_map">알림 기준: 지도를 옮긴 곳</string>
 </resources>

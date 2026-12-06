@@ -186,7 +186,8 @@ class WeatherRequestSendTest {
         listOf("feature/weather/WeatherViewModel.kt", "service/NotificationScheduleRestorer.kt").forEach { path ->
             val text = java.io.File(root, "$base/$path").readText()
             val calls = Regex("""weatherRepository\.fetchWeather\(""").findAll(text).count()
-            val guarded = Regex("""beforeSend = \{ requestGuard\.allows\(source\) \}""").findAll(text).count()
+            // 화면은 버튼 출처 중심일 때 P2 기록을 함께 확인한다(`&& (recordBeforeSend ...)`). 확인은 늘 requestGuard 가 먼저다.
+            val guarded = Regex("""beforeSend = \{ requestGuard\.allows\(source\)( \}| && )""").findAll(text).count()
             assertTrue(path, calls > 0)
             assertEquals(path, calls, guarded)
         }

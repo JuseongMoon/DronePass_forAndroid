@@ -14,7 +14,16 @@ object RemoteFeatureFlags {
     /** 위치정보 이용사실 확인자료의 서버 업로드(사양 v2 B-6). 서버 함수가 배포된 뒤에 켠다. */
     val locationAuditUploadEnabled: StateFlow<Boolean> = _locationAuditUploadEnabled.asStateFlow()
 
+    private val _p2ScreenMapBasisEnabled = MutableStateFlow(false)
+
+    /**
+     * P2 동의자의 화면 날씨·일출/일몰을 지도 화면 위치 기준으로 바꾸는 스위치(D-118). 30일 공지 뒤 웹이 켠다.
+     * 받기 전·없음·읽기 실패는 false(기기의 실제 위치 기준)다.
+     */
+    val p2ScreenMapBasisEnabled: StateFlow<Boolean> = _p2ScreenMapBasisEnabled.asStateFlow()
+
     internal fun update(config: RemoteSubscriptionConfig) {
         _locationAuditUploadEnabled.value = config.locationAuditUploadEnabled
+        _p2ScreenMapBasisEnabled.value = config.p2ScreenMapBasisEnabled
     }
 }

@@ -59,6 +59,9 @@ enum class MapCenterOrigin {
     LOCATION_BUTTON,
 }
 
+/** 화면 날씨의 지도 중심 기준과 그 출처. */
+data class MapWeatherBasis(val center: Coordinate, val fromLocationButton: Boolean)
+
 /** '내 위치' 버튼을 보일 대상. */
 enum class LocationButtonVisibility {
     /** 늘 보인다. P1과 권한이 있으면 옮기고, 없으면 누를 때 안내한다(D-115 나안). */
@@ -69,8 +72,8 @@ enum class LocationButtonVisibility {
 }
 
 /**
- * '내 위치' 버튼과 버튼으로 옮긴 중심의 정책. 대표 결정(가1·나) 전이라 설정값으로 바꿀 수 있게 둔다.
- * 지금은 나안(D-115): 버튼은 늘 보이고, 버튼으로 옮긴 중심은 OS 권한이 있으면 기준으로 쓴다.
+ * '내 위치' 버튼과 버튼으로 옮긴 중심의 정책. 설정값으로 바꿀 수 있게 둔다.
+ * D-118(대표 승인 12/6)로 가1안을 쓴다: 버튼은 P1·P2 동의와 권한이 모두 있을 때만 보이고, 버튼 출처 중심도 그때만 쓴다.
  *
  * 버튼 출처 값(J-9 추가 답변 3-4): 설정에서 P1·P2를 철회하면 지운다([LocationConsentRepository.withdraw]).
  * OS 권한만 끄면(일시 중지) 지우지 않고, 꺼진 동안 날씨·일출/일몰·알림 기준과 앱을 열 때의 시작 위치로 쓰지 않는다.
@@ -82,7 +85,8 @@ class LocationButtonPolicy(
     val visibility: LocationButtonVisibility,
     val buttonCenterNeedsWeatherConsent: Boolean,
 ) {
-    @Inject constructor() : this(LocationButtonVisibility.ALWAYS, buttonCenterNeedsWeatherConsent = false)
+    /** D-118 가1안: P1·P2 동의와 권한이 모두 있을 때만 버튼이 보이고, 버튼 출처 중심도 그때만 쓴다. */
+    @Inject constructor() : this(LocationButtonVisibility.WEATHER_CONSENT_ONLY, buttonCenterNeedsWeatherConsent = true)
 }
 
 /** OS 위치 권한. 시험에서는 고정값으로 바꾼다. */
@@ -127,6 +131,7 @@ class MapCenterStore @Inject constructor(
     private val policy: LocationButtonPolicy = LocationButtonPolicy(),
 ) {
     @Volatile private var liveCenter: Coordinate? = null
+    @Volatile private var liveOrigin: MapCenterOrigin = MapCenterOrigin.USER
 
     val isBlocked: Boolean
         get() = block.isBlocked
@@ -181,6 +186,7 @@ class MapCenterStore @Inject constructor(
         val current = usablePreferences() ?: return
         // 지금 화면의 중심은 출처와 관계없이 화면 날씨에 쓴다(권한을 꺼도 카메라와 그 자리 날씨는 그대로, J-9 3-2).
         liveCenter = center
+        liveOrigin = origin
         // 쓸 수 없는 버튼 출처 중심(가1안에서 P1·P2가 없을 때 등)은 저장하지 않는다.
         if (origin == MapCenterOrigin.LOCATION_BUTTON && !isLocationButtonCenterUsable(current)) return
         // 앱이 정한 시작 위치는 화면에만 쓴다. 지도 여백이 바뀌면 중심이 조금 밀리므로 값 비교만으로는 부족하다.
@@ -225,9 +231,34 @@ class MapCenterStore @Inject constructor(
      * 화면 날씨·일출/일몰의 지도 중심 기준: 지금 보고 있는 지도 중심 → 마지막으로 저장한 중심 → 광화문.
      * 막혔거나 설정을 읽지 못하면 null(쓸 위치가 없음).
      */
-    suspend fun weatherBasisCenter(): Coordinate? {
+    suspend fun weatherBasisCenter(): Coordinate? = weatherBasis()?.center
+
+    /**
+     * [weatherBasisCenter] 와 같은 중심과, 그 중심이 '내 위치' 버튼에서 왔는지.
+     * 버튼 출처 중심으로 날씨를 받을 때는 P2 목적(날씨·일출/일몰)으로 이용 기록을 남긴다(regulatory 추가 답변 3, 1-1).
+     */
+    suspend fun weatherBasis(): MapWeatherBasis? {
         val preferences = usablePreferences() ?: return null
-        val center = liveCenter ?: storedBasisCenter(preferences) ?: MapFallbackCenter
-        return center.takeUnless { block.isBlocked }
+        val live = liveCenter
+        val basis = when {
+            live != null -> MapWeatherBasis(live, fromLocationButton = liveOrigin == MapCenterOrigin.LOCATION_BUTTON)
+            else -> {
+                val button = storedLocationButtonCenter(preferences)?.takeIf { isLocationButtonCenterUsable(preferences) }
+                when {
+                    button != null -> MapWeatherBasis(button, fromLocationButton = true)
+                    else -> MapWeatherBasis(storedMapCenter(preferences) ?: MapFallbackCenter, fromLocationButton = false)
+                }
+            }
+        }
+        return basis.takeUnless { block.isBlocked }
+    }
+
+    /** 버튼 출처 중심을 지금 기록과 함께 쓸 수 있는지(P1·P2 동의와 권한). 권한이 꺼졌거나 철회했으면 false. */
+    suspend fun isLocationButtonCenterRecordable(): Boolean {
+        val preferences = usablePreferences() ?: return false
+        val consent = storedLocationConsent(preferences)
+        return permission.isGranted() &&
+            isLocationPurposeAllowed(consent, LocationPurpose.CURRENT_LOCATION, LOCATION_TERMS_VERSION) &&
+            isLocationPurposeAllowed(consent, LocationPurpose.WEATHER_AND_SUN, LOCATION_TERMS_VERSION)
     }
 }

@@ -158,4 +158,17 @@ class SubscriptionClaimAndAckTest {
             .first { it.isDirectory }
         return File(root, "com/ScienceFiction/DronePassAndroid/$path").readText()
     }
+
+    @Test
+    fun `p2ScreenMapBasis switch is read and defaults to false`() {
+        val base = """{"schemaVersion":1,"free":{"shapes":3,"sketches":3,"drones":1}"""
+        assertFalse(RemoteSubscriptionConfig.parse("$base}")!!.p2ScreenMapBasisEnabled)
+        assertFalse(RemoteSubscriptionConfig.parse("""$base,"features":{"p2ScreenMapBasis":{"enabled":"yes"}}}""")!!.p2ScreenMapBasisEnabled)
+        assertFalse(RemoteSubscriptionConfig.parse("""$base,"features":{"p2ScreenMapBasis":{}}}""")!!.p2ScreenMapBasisEnabled)
+        val on = RemoteSubscriptionConfig.parse(
+            """$base,"features":{"locationAudit":{"uploadEnabled":true},"p2ScreenMapBasis":{"enabled":true}}}""",
+        )!!
+        assertTrue(on.p2ScreenMapBasisEnabled)
+        assertTrue(on.locationAuditUploadEnabled)
+    }
 }

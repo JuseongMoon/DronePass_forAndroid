@@ -959,7 +959,8 @@
     <string name="terms_notice_view_terms">View Terms of Service</string>
     <string name="terms_notice_view_privacy">View Privacy Policy</string>
     <string name="location_consent_body_transfer">To get weather, your location rounded to about 1 km is sent to Apple Weather (WeatherKit) through the Company’s server, and if sunrise/sunset alerts are on, alert times are recalculated from your last location even when the app is closed.</string>
-    <string name="weather_basis_current_location">Based on current location</string>
+    <!-- D-118 temporary string (wording not final). Do not use the words "current location". -->
+    <string name="weather_basis_device_location">Based on the device\'s actual location</string>
     <string name="location_usage_recipient_none">None</string>
     <string name="location_usage_recipient_weatherkit">Apple (WeatherKit) via the Company’s server</string>
     <string name="location_usage_install_id">Installation ID</string>
@@ -997,4 +998,7 @@
     <string name="settings_location_withdraw_message_map">Withdraw consent to show your current location on the map? We’ll turn off the display of your current location and delete this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
     <string name="settings_location_withdraw_message_weather">Withdraw consent to weather and sunrise/sunset for your current location? Weather and sunrise/sunset may switch to the map center or not appear. You may not receive sunrise/sunset alerts until new ones are scheduled. We’ll delete your location saved for this feature and this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
     <string name="location_usage_request_contact">For location data requests (access, correction, withdrawal): support@sciencefiction.co.kr</string>
+    <!-- D-118 temporary strings (wording not final): basis of sunrise/sunset alerts in Settings -->
+    <string name="settings_sun_alarm_basis_device">Alert basis: the device\'s actual location</string>
+    <string name="settings_sun_alarm_basis_map">Alert basis: where you moved the map</string>
 </resources>
