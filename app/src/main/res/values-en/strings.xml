@@ -1079,11 +1079,11 @@
         <item>If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</item>
     </string-array>
     <string name="settings_location_summary">%1$d of %2$d on</string>
-    <!-- D-134 3.6.8 처음 한 번 기준 안내: regulatory 4-15 문구(대표가 이미지를 보고 확정). -->
+    <!-- D-134 3.6.8 처음 한 번 기준 안내: regulatory 4-15-1 문구(대표가 이미지를 보고 확정). -->
     <string name="sun_basis_notice_title">What weather and sunrise/sunset are based on</string>
     <string-array name="sun_basis_notice_lines">
-        <item>For now, on-screen weather and sunrise/sunset are based on your device’s actual location, so they don’t change when you move the map.</item>
-        <item>This will switch to the area you’re viewing on the map on or after January 6.</item>
+        <item>Because ‘Weather, sunrise/sunset information and alerts for my current location’ is on and location access is allowed, on-screen weather and sunrise/sunset are currently based on your device’s actual location and don’t change when you move the map.</item>
+        <item>Under the service change announced on December 7, this will switch to the area you’re viewing on the map on or after January 6, so the information matches the map.</item>
         <item>Tap the weather to see what it’s based on.</item>
     </string-array>
 </resources>
