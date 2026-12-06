@@ -412,6 +412,35 @@ class AccountSessionFlowsTest {
         )
     }
 
+    /**
+     * regulatory 4-8: 기기 데이터를 지우는 모든 경로(로그아웃·탈퇴, [이 기기 데이터 삭제], 가져오기에서 지우기)가 같은 정리
+     * 함수를 거쳐 [DEVICE_ACCOUNT_DATA_PREFERENCE_KEYS](지도 시작 위치 포함)를 지운다.
+     */
+    @Test
+    fun `every device data wipe path removes the same preference keys including the map start position`() {
+        val flows = source("core/account/AccountSessionFlows.kt")
+        val callers = Regex("""(?m)^\s*(?:private )?(?:suspend )?fun (\w+)\(""").findAll(flows).map { it.range.first to it.groupValues[1] }.toList()
+        val wipeCalls = Regex("""(?<!fun )wipeDeviceAccountData\(\)""").findAll(flows).map { call ->
+            callers.last { it.first < call.range.first }.second
+        }.toSet()
+        assertEquals(setOf("adoptEmpty", "finishLogoutWipe", "deleteDeviceDataAfterSessionLost"), wipeCalls)
+        // [이 기기 데이터 삭제](세션이 사라진 뒤)와 가져오기 창의 [지우기](adoptEmpty) 경로
+        assertTrue(flows.substringAfter("fun deleteDeviceDataAfterSessionLost()").substringBefore("\n    }\n").contains("wipeDeviceAccountData()"))
+        assertTrue(flows.substringAfter("fun chooseDeleteDeviceDataForImport(").substringBefore("\n    }\n").contains("adoptEmpty(uid)"))
+        // 탈퇴 정리는 로그아웃 정리를 거친다.
+        assertTrue(flows.substringAfter("private suspend fun finishDeletionWipe()").substringBefore("\n    }\n").contains("finishLogoutWipe()"))
+        // 정리 함수는 키 목록을 지우고, 목록에는 지도 시작 위치(손·도형, 버튼)가 있다.
+        assertTrue(flows.substringAfter("private suspend fun wipeDeviceAccountData()").substringBefore("\n    }\n")
+            .contains("DEVICE_ACCOUNT_DATA_PREFERENCE_KEYS.forEach { preferences.remove(it) }"))
+        val keys = DEVICE_ACCOUNT_DATA_PREFERENCE_KEYS.map { it.name }.toSet()
+        assertTrue(keys.containsAll(listOf(
+            "map_center_v2_latitude", "map_center_v2_longitude",
+            "map_center_button_v1_latitude", "map_center_button_v1_longitude",
+        )))
+        // 알림용 위치·위치 동의·이용 기록은 목록에 없다.
+        assertTrue(keys.none { it.startsWith("last_known_") || it.startsWith("location_") })
+    }
+
     @Test
     fun `device data keys cover sync, backup, drone selection and last selected drone`() {
         assertEquals(
