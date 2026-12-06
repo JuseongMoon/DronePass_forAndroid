@@ -22,8 +22,14 @@ object RemoteFeatureFlags {
      */
     val p2ScreenMapBasisEnabled: StateFlow<Boolean> = _p2ScreenMapBasisEnabled.asStateFlow()
 
+    private val _configLoaded = MutableStateFlow(false)
+
+    /** 원격 설정을 캐시나 서버에서 한 번이라도 받았는지. 받기 전의 false 와 '꺼짐'을 나눌 때 쓴다(D-134). */
+    val configLoaded: StateFlow<Boolean> = _configLoaded.asStateFlow()
+
     internal fun update(config: RemoteSubscriptionConfig) {
         _locationAuditUploadEnabled.value = config.locationAuditUploadEnabled
         _p2ScreenMapBasisEnabled.value = config.p2ScreenMapBasisEnabled
+        _configLoaded.value = true
     }
 }

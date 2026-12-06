@@ -1087,4 +1087,11 @@
         <item>이용 기록이 회사 서버에 업로드된 것을 앱에서 확인한 적이 있으면, 이 기능의 서버 기록 삭제도 요청합니다.</item>
     </string-array>
     <string name="settings_location_summary">켜짐 %2$d개 중 %1$d개</string>
+    <!-- D-134 3.6.8 처음 한 번 기준 안내: regulatory 4-15 문구(대표가 이미지를 보고 확정). -->
+    <string name="sun_basis_notice_title">날씨·일출/일몰 기준 안내</string>
+    <string-array name="sun_basis_notice_lines">
+        <item>지금은 화면의 날씨·일출/일몰이 기기의 실제 위치 기준이라, 지도를 옮겨도 바뀌지 않습니다.</item>
+        <item>1월 6일 이후 지도에서 보는 곳 기준으로 바뀝니다.</item>
+        <item>날씨를 누르면 기준을 볼 수 있습니다.</item>
+    </string-array>
 </resources>
