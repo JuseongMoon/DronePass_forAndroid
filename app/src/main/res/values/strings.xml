@@ -920,8 +920,6 @@
     <string name="location_consent_view_terms">위치기반서비스 이용약관 전문 보기</string>
     <string name="location_consent_agree">동의하고 계속</string>
     <string name="location_consent_decline">동의하지 않음</string>
-    <string name="location_consent_required_message">현재 위치 기능을 쓰려면 위치정보 이용 동의가 필요합니다.</string>
-    <string name="location_consent_required_review">동의 화면 보기</string>
     <string name="location_current_location_button">현재 위치</string>
     <string name="weather_basis_map_center">지도 중심 기준</string>
     <string name="settings_section_location">위치정보</string>

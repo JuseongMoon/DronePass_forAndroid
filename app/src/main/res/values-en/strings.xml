@@ -911,8 +911,6 @@
     <string name="location_consent_view_terms">View Location-Based Service Terms</string>
     <string name="location_consent_agree">Agree and Continue</string>
     <string name="location_consent_decline">Don\'t Agree</string>
-    <string name="location_consent_required_message">Location consent is required to use current-location features.</string>
-    <string name="location_consent_required_review">Review Consent</string>
     <string name="location_current_location_button">Current location</string>
     <string name="weather_basis_map_center">Based on map center</string>
     <string name="settings_section_location">Location Data</string>

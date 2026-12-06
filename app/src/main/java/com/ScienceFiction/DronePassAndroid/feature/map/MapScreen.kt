@@ -41,7 +41,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ScienceFiction.DronePassAndroid.app.LaunchPermissionSequence
 import com.ScienceFiction.DronePassAndroid.app.LegalLaunchSequence
-import com.ScienceFiction.DronePassAndroid.app.LocationConsentPrompt
 import com.ScienceFiction.DronePassAndroid.core.location.LocationButtonVisibility
 import com.ScienceFiction.DronePassAndroid.core.location.MapCenterOrigin
 import com.ScienceFiction.DronePassAndroid.BuildConfig
@@ -186,7 +185,6 @@ fun MapScreen(
     val anyLocationPurposeAllowed by viewModel.anyLocationPurposeAllowed.collectAsStateWithLifecycle()
     val legalLaunchCompleted by LegalLaunchSequence.flowCompleted.collectAsStateWithLifecycle()
     val locationUsable = locationAllowed == true && locationPermissionGranted
-    var showLocationConsentRequired by remember { mutableStateOf(false) }
 
     // 권한 요청: 약관 안내·동의 화면이 끝난 뒤, 어느 목적이든 동의했을 때만 묻는다(설정에서 새로 동의한 때 포함).
     // Android 는 동의 화면을 눈에 띄는 고지로 쓰고 동의 직후 런타임 권한을 묻는다(사양 v2 A-4).
@@ -403,28 +401,6 @@ fun MapScreen(
         )
     }
 
-    if (showLocationConsentRequired) {
-        AlertDialog(
-            onDismissRequest = { showLocationConsentRequired = false },
-            text = { Text(stringResource(R.string.location_consent_required_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLocationConsentRequired = false
-                        LocationConsentPrompt.show()
-                    },
-                ) {
-                    Text(stringResource(R.string.location_consent_required_review))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLocationConsentRequired = false }) {
-                    Text(stringResource(R.string.common_close))
-                }
-            },
-        )
-    }
-
     // 메인 레이아웃 (Box - MainScreen 이 이미 Scaffold 제공)
     Box(modifier = Modifier.fillMaxSize()) {
         // 네이버 지도
@@ -534,23 +510,18 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // '내 위치' 버튼(D-115): 누를 때 한 번만 기기 위치로 옮긴다. 동의나 권한이 없으면 누를 때만 안내하거나 권한을 묻는다.
+        // '내 위치' 버튼(D-115·D-118): 누를 때 한 번만 기기 위치로 옮긴다. 쓸 수 없는 사람에게는 그리지 않는다
+        // (빈 자리·잠금 표시·동의 안내 없음).
         val weatherLocationAllowed by viewModel.weatherLocationAllowed.collectAsStateWithLifecycle()
         val showLocationButton = when (viewModel.locationButtonVisibility) {
-            LocationButtonVisibility.ALWAYS -> true
-            // 가1안: P1·P2 동의와 권한이 모두 있을 때만 보인다.
+            // 나안: P1 동의와 권한이 있을 때 보인다.
+            LocationButtonVisibility.CURRENT_LOCATION_CONSENT -> locationUsable
+            // 가1안(D-118): P1·P2 동의와 권한이 모두 있을 때만 보인다.
             LocationButtonVisibility.WEATHER_CONSENT_ONLY -> locationUsable && weatherLocationAllowed == true
         }
         if (mapReady && showLocationButton) {
             MyLocationButton(
-                onClick = {
-                    when {
-                        locationUsable -> viewModel.moveCameraToDeviceLocation()
-                        // 동의는 했지만 OS 권한이 없다: 권한을 다시 묻는다.
-                        locationAllowed == true -> locationPermissionsState.launchMultiplePermissionRequest()
-                        else -> showLocationConsentRequired = true
-                    }
-                },
+                onClick = { viewModel.moveCameraToDeviceLocation() },
                 modifier = Modifier.align(Alignment.BottomStart),
             )
         }

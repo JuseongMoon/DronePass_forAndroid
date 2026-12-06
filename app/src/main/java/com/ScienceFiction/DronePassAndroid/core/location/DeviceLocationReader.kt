@@ -6,6 +6,7 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,19 +29,41 @@ class FusedDeviceLocationSource @Inject constructor(
 
     @SuppressLint("MissingPermission")
     override suspend fun currentOrLastKnown(): DeviceLocation? {
-        val location = fusedLocationClient.getCurrentLocation(
-            Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-            CancellationTokenSource().token,
-        ).await() ?: fusedLocationClient.lastLocation.await()
-        return location?.let {
-            DeviceLocation(
-                latitude = it.latitude,
-                longitude = it.longitude,
-                accuracyMeters = if (it.hasAccuracy()) it.accuracy else null,
+        val cancellation = CancellationTokenSource()
+        return try {
+            currentOrLastKnownWithin(
+                timeoutMillis = DEVICE_LOCATION_TIMEOUT_MS,
+                current = {
+                    fusedLocationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancellation.token)
+                        .await()?.toDeviceLocation()
+                },
+                lastKnown = { fusedLocationClient.lastLocation.await()?.toDeviceLocation() },
             )
+        } finally {
+            // 제한 시간을 넘겨 늦게 오는 응답은 쓰지 않는다(요청을 취소한다).
+            cancellation.cancel()
         }
     }
 }
+
+private fun android.location.Location.toDeviceLocation() = DeviceLocation(
+    latitude = latitude,
+    longitude = longitude,
+    accuracyMeters = if (hasAccuracy()) accuracy else null,
+)
+
+/** 현재 위치를 기다리는 최대 시간. 넘으면 마지막으로 알려진 위치를 쓴다(D-118 후속, 총괄 12/6). */
+internal const val DEVICE_LOCATION_TIMEOUT_MS = 10_000L
+
+/**
+ * 현재 위치를 [timeoutMillis] 까지 기다리고, 받지 못하거나(null) 시간을 넘기면 마지막으로 알려진 위치를 쓴다.
+ * 둘 다 없으면 null(위치를 확인할 수 없음). 시간을 넘긴 현재 위치 요청은 취소되어, 늦게 와도 쓰이지 않는다.
+ */
+internal suspend fun currentOrLastKnownWithin(
+    timeoutMillis: Long,
+    current: suspend () -> DeviceLocation?,
+    lastKnown: suspend () -> DeviceLocation?,
+): DeviceLocation? = withTimeoutOrNull(timeoutMillis) { current() } ?: lastKnown()
 
 sealed interface DeviceLocationResult {
     data class Available(val location: DeviceLocation) : DeviceLocationResult

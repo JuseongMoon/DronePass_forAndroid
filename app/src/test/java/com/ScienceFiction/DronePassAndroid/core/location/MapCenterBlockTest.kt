@@ -41,7 +41,7 @@ class MapCenterBlockTest {
         val block = MapCenterBlock()
         val consent = LocationConsentRepository(dataStore)
         // 저장 규칙 자체를 보는 시험이라 동의 조건이 없는 정책(나안)으로 둔다. D-118 기본(가1)은 따로 본다.
-        val store = MapCenterStore(dataStore, block, LocationPermissionStatus { true }, LocationButtonPolicy(LocationButtonVisibility.ALWAYS, false))
+        val store = MapCenterStore(dataStore, block, LocationPermissionStatus { true }, LocationButtonPolicy(LocationButtonVisibility.CURRENT_LOCATION_CONSENT, false))
     }
 
     @Test
@@ -290,7 +290,7 @@ class MapCenterBlockTest {
         for (needsConsent in listOf(false, true)) {
             val dataStore = testPreferencesDataStore(folder.newFolder())
             var granted = true
-            val policy = LocationButtonPolicy(LocationButtonVisibility.ALWAYS, buttonCenterNeedsWeatherConsent = needsConsent)
+            val policy = LocationButtonPolicy(LocationButtonVisibility.CURRENT_LOCATION_CONSENT, buttonCenterNeedsWeatherConsent = needsConsent)
             val consent = LocationConsentRepository(dataStore)
             val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }, policy)
             consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)

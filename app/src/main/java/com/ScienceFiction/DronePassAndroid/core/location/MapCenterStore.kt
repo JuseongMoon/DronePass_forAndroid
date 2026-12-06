@@ -64,8 +64,8 @@ data class MapWeatherBasis(val center: Coordinate, val fromLocationButton: Boole
 
 /** '내 위치' 버튼을 보일 대상. */
 enum class LocationButtonVisibility {
-    /** 늘 보인다. P1과 권한이 있으면 옮기고, 없으면 누를 때 안내한다(D-115 나안). */
-    ALWAYS,
+    /** P1 동의와 권한이 있을 때 보인다(D-115 나안). */
+    CURRENT_LOCATION_CONSENT,
 
     /** P1·P2 동의와 권한이 모두 있을 때만 보인다(가1안). */
     WEATHER_CONSENT_ONLY,
