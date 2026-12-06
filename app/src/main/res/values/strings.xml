@@ -918,6 +918,7 @@
     <string name="location_consent_decline">동의하지 않음</string>
     <string name="location_current_location_button">내 위치</string>
     <string name="weather_basis_map_center">기준: 지도에서 보는 곳</string>
+    <string name="settings_section_privacy">개인정보</string>
     <string name="settings_section_location">위치정보</string>
     <string name="settings_location_withdraw">철회</string>
     <string name="settings_location_open_settings">기기 설정 열기</string>
