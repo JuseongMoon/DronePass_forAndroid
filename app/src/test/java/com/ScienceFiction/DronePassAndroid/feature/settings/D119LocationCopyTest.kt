@@ -5,6 +5,7 @@ import com.ScienceFiction.DronePassAndroid.core.location.SavedAlarmCenter
 import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherError
 import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherLocationBasis
 import com.ScienceFiction.DronePassAndroid.feature.weather.displayedWeatherBasis
+import com.ScienceFiction.DronePassAndroid.feature.weather.weatherOverlayTimeDescription
 import com.ScienceFiction.DronePassAndroid.service.SunAlarmBasis
 import com.ScienceFiction.DronePassAndroid.service.sunAlarmBasisSuffixRes
 import com.ScienceFiction.DronePassAndroid.service.sunAlarmNotificationBody
@@ -152,12 +153,18 @@ class D119LocationCopyTest {
     }
 
     @Test
-    fun `map card shows the basis as an icon that TalkBack reads with the label text`() {
+    fun `map card draws nothing for the basis and TalkBack reads the label at the end`() {
         val card = File(resRoot.parentFile, "java/com/ScienceFiction/DronePassAndroid/feature/weather/WeatherOverlayCard.kt").readText()
-        val basisBlock = card.substringAfter("if (basis != null) {").substringBefore("\n            }\n")
-        assertTrue(basisBlock.contains("contentDescription = stringResource(basis.labelRes)"))
-        assertTrue(!basisBlock.contains("Text("))
-        assertEquals(1, Regex("""basis\.labelRes""").findAll(card).count())
+        // D-132: 카드 모양은 3.6.7 그대로다(날씨·바람·일출/일몰 아이콘 3개, 글자 2개). 기준 아이콘·글자를 더하지 않는다.
+        assertEquals(3, Regex("""\bIcon\(""").findAll(card).count())
+        assertEquals(2, Regex("""\bText\(""").findAll(card).count())
+        listOf("Icons.Default.Map", "Icons.Default.MyLocation", "filled.Map", "filled.MyLocation").forEach {
+            assertTrue(it, !card.contains(it))
+        }
+        assertTrue(card.contains("basisLabel = basis?.let { stringResource(it.labelRes) }"))
+        assertTrue(card.contains("Modifier.semantics { contentDescription = timeDescription }"))
+        assertEquals("6시간 59분 기준: 기기의 실제 위치", weatherOverlayTimeDescription("6시간 59분", "기준: 기기의 실제 위치"))
+        assertNull(weatherOverlayTimeDescription("--:--", null))
         // 날씨 시트는 글자 라벨을 유지한다.
         val sheet = File(resRoot.parentFile, "java/com/ScienceFiction/DronePassAndroid/feature/weather/WeatherForecastScreen.kt").readText()
         assertTrue(sheet.contains("text = stringResource(basis.labelRes)"))

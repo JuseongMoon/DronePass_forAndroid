@@ -1,6 +1,8 @@
 package com.ScienceFiction.DronePassAndroid.feature.weather
 
-import com.ScienceFiction.DronePassAndroid.ui.theme.IosSecondaryLabel
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
@@ -12,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,12 +49,6 @@ internal val WeatherOverlayCardRowSpacing = 8.dp
 // iOS .system(size: 21, weight: .semibold) 글리프는 Material 21dp 아이콘보다 커서 24dp 로 맞춘다.
 internal val WeatherOverlayCardIconSize = 24.dp
 internal val WeatherOverlayCardTextSize = 16.sp
-internal val WeatherOverlayCardBasisTextSize = 10.sp
-internal val WeatherOverlayCardBasisIconSize = 16.dp
-
-/** 지도 카드의 기준 아이콘: 기기의 실제 위치 / 지도에서 보는 곳. */
-internal fun weatherOverlayBasisIcon(basis: WeatherLocationBasis) =
-    if (basis == WeatherLocationBasis.DEVICE) Icons.Default.MyLocation else Icons.Default.Map
 
 internal enum class SunEventOverlayIcon {
     Sunset,
@@ -176,25 +169,28 @@ fun WeatherOverlayCard(
                     tint = SunEventColor,
                     modifier = Modifier.size(WeatherOverlayCardIconSize),
                 )
+                // 기준(D-119)은 카드에 그리지 않는다(D-132, 3.6.7 카드 모양 그대로). TalkBack 만 카드 끝에서 날씨 시트의
+                // 라벨 글자를 읽는다. 날씨 값이 없거나 오류가 있으면(basis == null) 읽지 않는다.
+                val timeDescription = weatherOverlayTimeDescription(
+                    timeText = sunEvent.timeUntilFormatted,
+                    basisLabel = basis?.let { stringResource(it.labelRes) },
+                )
                 Text(
                     text = sunEvent.timeUntilFormatted,
                     fontSize = WeatherOverlayCardTextSize,
                     fontWeight = FontWeight.Bold,
                     color = SunEventColor,
-                )
-            }
-
-            // 기준 표시(D-119 4-3): 지도 카드는 지도·기기를 나누는 아이콘 두 가지만 두고, TalkBack 은 날씨 시트의
-            // 라벨 글자를 그대로 읽는다(카드가 누를 수 있는 Surface 라 설명이 카드 안내에 합쳐진다).
-            // 날씨 값이 없거나 오류가 있으면(basis == null) 시트 라벨처럼 숨긴다.
-            if (basis != null) {
-                Icon(
-                    imageVector = weatherOverlayBasisIcon(basis),
-                    contentDescription = stringResource(basis.labelRes),
-                    tint = IosSecondaryLabel,
-                    modifier = Modifier.size(WeatherOverlayCardBasisIconSize),
+                    modifier = if (timeDescription != null) {
+                        Modifier.semantics { contentDescription = timeDescription }
+                    } else {
+                        Modifier
+                    },
                 )
             }
         }
     }
 }
+
+/** 카드 마지막 글자의 TalkBack 설명: 남은 시간 뒤에 기준 라벨을 붙인다. 기준이 없으면 글자 그대로 읽는다. */
+internal fun weatherOverlayTimeDescription(timeText: String, basisLabel: String?): String? =
+    basisLabel?.let { "$timeText $it" }
