@@ -40,7 +40,7 @@ class MapCenterBlockTest {
     private class Process(dataStore: DataStore<Preferences>) {
         val block = MapCenterBlock()
         val consent = LocationConsentRepository(dataStore)
-        val store = MapCenterStore(dataStore, block)
+        val store = MapCenterStore(dataStore, block, LocationPermissionStatus { true })
     }
 
     @Test
@@ -231,7 +231,7 @@ class MapCenterBlockTest {
 
         tracker.beforeContentMove(chosen)
         assertEquals(chosen, tracker.settledCenter(offsetCamera))
-        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin(chosen))
+        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin)
 
         // 확대·축소 버튼은 기준을 바꾸지 않는다.
         tracker.onCameraChange(CameraUpdate.REASON_CONTROL)
@@ -243,22 +243,24 @@ class MapCenterBlockTest {
     }
 
     @Test
-    fun `a pinch near the location button center keeps the button origin and a far move does not`() {
+    fun `only the untouched center right after the location button is a button center`() {
         val tracker = MapCameraMoveTracker()
         tracker.beforeContentMove(chosen, MapCenterOrigin.LOCATION_BUTTON)
         assertEquals(chosen, tracker.settledCenter(Coordinate(chosen.latitude - 0.004, chosen.longitude)))
-        assertEquals(MapCenterOrigin.LOCATION_BUTTON, tracker.settledOrigin(chosen))
+        assertEquals(MapCenterOrigin.LOCATION_BUTTON, tracker.settledOrigin)
 
-        // 핀치·회전으로 조금(약 300m) 밀린 중심은 여전히 버튼 출처다.
+        // 확대·축소 버튼은 출처를 바꾸지 않는다.
+        tracker.onCameraChange(CameraUpdate.REASON_CONTROL)
+        assertEquals(MapCenterOrigin.LOCATION_BUTTON, tracker.settledOrigin)
+
+        // 손으로 옮기면(핀치 포함, 거리와 관계없이) 바로 손 출처다(J-9 3-2).
         tracker.onCameraChange(CameraUpdate.REASON_GESTURE)
-        val pinched = Coordinate(chosen.latitude + 0.0027, chosen.longitude)
-        assertEquals(pinched, tracker.settledCenter(pinched))
-        assertEquals(MapCenterOrigin.LOCATION_BUTTON, tracker.settledOrigin(pinched))
+        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin)
 
-        // 멀리 옮기면 손으로 옮긴 중심이고, 다시 가까이 와도 손으로 옮긴 중심이다.
-        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin(other))
-        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin(pinched))
-        assertFalse(isNearLocationButtonCenter(Coordinate(chosen.latitude + 0.01, chosen.longitude), chosen))
+        // 도형으로 옮겨도 손·도형 출처다.
+        tracker.beforeContentMove(chosen, MapCenterOrigin.LOCATION_BUTTON)
+        tracker.beforeContentMove(other)
+        assertEquals(MapCenterOrigin.USER, tracker.settledOrigin)
     }
 
     @Test
@@ -283,69 +285,66 @@ class MapCenterBlockTest {
     }
 
     @Test
-    fun `with the consent policy a button center is used only with P2 and permission and is cleared otherwise`() = runBlocking {
-        val dataStore = testPreferencesDataStore(folder.root)
-        var granted = true
-        val policy = LocationButtonPolicy(
-            LocationButtonVisibility.WEATHER_CONSENT_ONLY,
-            buttonCenterNeedsWeatherConsent = true,
-            buttonCenterWhenPermissionOff = ButtonCenterWhenPermissionOff.DELETE,
-        )
-        val consent = LocationConsentRepository(dataStore)
-        val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }, policy)
-        store.onMapCenterChanged(chosen)
+    fun `with OS permission off the button center is kept but used neither for weather, alarms nor the start position`() = runBlocking {
+        for (needsConsent in listOf(false, true)) {
+            val dataStore = testPreferencesDataStore(folder.newFolder())
+            var granted = true
+            val policy = LocationButtonPolicy(LocationButtonVisibility.ALWAYS, buttonCenterNeedsWeatherConsent = needsConsent)
+            val consent = LocationConsentRepository(dataStore)
+            val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }, policy)
+            consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+            store.onMapCenterChanged(chosen)
+            store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+            assertEquals("$needsConsent", other, store.alarmBasisCenter())
 
-        // P2가 없으면 버튼 중심은 쓰지도 저장하지도 않는다.
-        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
-        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
-        assertEquals(chosen, store.weatherBasisCenter())
-        assertNull(dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+            // 권한만 끈다(일시 중지): 값은 남고, 알림·다시 열 때의 시작 위치로 쓰지 않는다.
+            granted = false
+            val next = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }, policy)
+            assertEquals("$needsConsent", chosen, next.alarmBasisCenter())
+            assertEquals("$needsConsent", chosen, next.lastViewedCenter())
+            assertEquals("$needsConsent", chosen, next.weatherBasisCenter())
+            assertEquals("$needsConsent", other.latitude, dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE]!!, 0.0)
+            // 끈 순간 화면에 남은 카메라(그 자리 날씨)는 막지 않는다(J-9 3-2).
+            assertEquals("$needsConsent", other, store.weatherBasisCenter())
 
-        // P2와 권한이 있으면 쓴다.
-        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
-        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
-        assertEquals(other, store.weatherBasisCenter())
-        assertEquals(other, store.alarmBasisCenter())
-
-        // 권한을 끄면 버튼 중심을 지우고 직전의 손·도형 중심으로 돌아간다.
-        granted = false
-        assertEquals(chosen, store.weatherBasisCenter())
-        assertEquals(chosen, store.alarmBasisCenter())
-        assertNull(dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
-
-        // P2를 철회해도 같다. 손·도형 중심이 없으면 광화문이다.
-        granted = true
-        val fresh = testPreferencesDataStore(folder.newFolder())
-        val freshConsent = LocationConsentRepository(fresh)
-        val freshStore = MapCenterStore(fresh, MapCenterBlock(), LocationPermissionStatus { true }, policy)
-        freshConsent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
-        freshStore.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
-        assertEquals(other, freshStore.alarmBasisCenter())
-        freshConsent.withdraw(LocationPurpose.WEATHER_AND_SUN)
-        assertNull(freshStore.alarmBasisCenter())
-        assertEquals(MapFallbackCenter, freshStore.weatherBasisCenter())
-        assertNull(fresh.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+            // 권한을 다시 켜면 다시 쓴다.
+            granted = true
+            assertEquals("$needsConsent", other, next.alarmBasisCenter())
+            assertEquals("$needsConsent", other, next.lastViewedCenter())
+        }
     }
 
     @Test
-    fun `with the consent policy turning off only the OS permission keeps the button center unused`() = runBlocking {
+    fun `with OS permission off and no hand or shape center the start position is Gwanghwamun`() = runBlocking {
         val dataStore = testPreferencesDataStore(folder.root)
         var granted = true
-        val policy = LocationButtonPolicy(LocationButtonVisibility.WEATHER_CONSENT_ONLY, buttonCenterNeedsWeatherConsent = true)
-        val consent = LocationConsentRepository(dataStore)
-        val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }, policy)
-        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
-        store.onMapCenterChanged(chosen)
+        val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted })
         store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
 
-        // 권한만 끄면 버튼 중심은 남겨 두고 쓰지 않는다.
         granted = false
-        assertEquals(chosen, store.weatherBasisCenter())
-        assertEquals(chosen, store.alarmBasisCenter())
-        assertEquals(other.latitude, dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE]!!, 0.0)
+        val next = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted })
+        assertNull(next.lastViewedCenter())
+        assertNull(next.alarmBasisCenter())
+        assertEquals(MapFallbackCenter, next.weatherBasisCenter())
+    }
 
-        // 권한을 다시 켜면 다시 쓴다.
-        granted = true
+    @Test
+    fun `with the Ga1 policy a button center needs P1, P2 and the permission`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val policy = LocationButtonPolicy(LocationButtonVisibility.WEATHER_CONSENT_ONLY, buttonCenterNeedsWeatherConsent = true)
+        val consent = LocationConsentRepository(dataStore)
+        val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { true }, policy)
+        store.onMapCenterChanged(chosen)
+
+        // P2가 없으면 버튼 중심은 저장하지 않는다.
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION), ageConfirmed = true)
+        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+        assertEquals(chosen, store.alarmBasisCenter())
+        assertNull(dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+
+        // P1·P2·권한이 모두 있으면 쓴다.
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
         assertEquals(other, store.alarmBasisCenter())
     }
 
@@ -377,7 +376,6 @@ class MapCenterBlockTest {
         val policy = LocationButtonPolicy()
         assertEquals(LocationButtonVisibility.ALWAYS, policy.visibility)
         assertFalse(policy.buttonCenterNeedsWeatherConsent)
-        assertEquals(ButtonCenterWhenPermissionOff.KEEP_UNUSED, policy.buttonCenterWhenPermissionOff)
     }
 
     @Test

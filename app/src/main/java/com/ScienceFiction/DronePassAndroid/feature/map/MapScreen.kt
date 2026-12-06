@@ -44,7 +44,6 @@ import com.ScienceFiction.DronePassAndroid.app.LegalLaunchSequence
 import com.ScienceFiction.DronePassAndroid.app.LocationConsentPrompt
 import com.ScienceFiction.DronePassAndroid.core.location.LocationButtonVisibility
 import com.ScienceFiction.DronePassAndroid.core.location.MapCenterOrigin
-import com.ScienceFiction.DronePassAndroid.core.location.isNearLocationButtonCenter
 import com.ScienceFiction.DronePassAndroid.BuildConfig
 import com.ScienceFiction.DronePassAndroid.R
 import com.ScienceFiction.DronePassAndroid.domain.model.Coordinate
@@ -466,7 +465,7 @@ fun MapScreen(
                             viewModel.onMapCenterSettled(
                                 center = settled,
                                 movedFromAppStart = cameraMoves.movedFromAppStart,
-                                origin = cameraMoves.settledOrigin(settled),
+                                origin = cameraMoves.settledOrigin,
                             )
                             // 화면 날씨·일출/일몰은 지도 중심 기준이다(D-117).
                             weatherViewModel.onMapCenterSettled()
@@ -703,35 +702,29 @@ internal class MapCameraMoveTracker {
      */
     @Volatile private var contentCenter: Coordinate? = null
 
-    /** 마지막 '내 위치' 버튼 이동 좌표. 그 근처에서 손으로 확대·회전한 중심도 버튼 출처로 본다. */
-    @Volatile private var buttonCenter: Coordinate? = null
+    /** '내 위치' 버튼으로 옮긴 뒤 손대지 않았는지. 그동안 멈춘 중심만 버튼 출처다(J-9 3-2·3-4). */
+    @Volatile private var afterLocationButton: Boolean = false
 
     /** 도형 위치나 '내 위치' 버튼처럼 고른 곳으로 카메라를 옮기기 직전에 부른다. [center] 는 그곳의 좌표다. */
     fun beforeContentMove(center: Coordinate? = null, origin: MapCenterOrigin = MapCenterOrigin.USER) {
         movedFromAppStart = true
         contentCenter = center
-        buttonCenter = if (origin == MapCenterOrigin.LOCATION_BUTTON) center else null
+        afterLocationButton = origin == MapCenterOrigin.LOCATION_BUTTON
     }
 
     /** 카메라가 멈췄을 때 기준으로 쓸 중심. 도형·버튼으로 옮긴 뒤라면 그 좌표, 아니면 카메라 중심. */
     fun settledCenter(cameraCenter: Coordinate): Coordinate = contentCenter ?: cameraCenter
 
-    /**
-     * 멈춘 중심의 출처. '내 위치' 버튼으로 옮긴 뒤 그 근처([isNearLocationButtonCenter])에 머물면 핀치·회전을 해도
-     * 버튼 출처다(핀치만으로 기기 위치가 '손으로 옮긴 중심'이 되지 않게). 멀리 옮기면 손으로 옮긴 중심이다.
-     */
-    fun settledOrigin(center: Coordinate): MapCenterOrigin {
-        val button = buttonCenter ?: return MapCenterOrigin.USER
-        if (isNearLocationButtonCenter(center, button)) return MapCenterOrigin.LOCATION_BUTTON
-        buttonCenter = null
-        return MapCenterOrigin.USER
-    }
+    /** 멈춘 중심의 출처. 버튼으로 옮긴 직후 손대지 않은 중심만 버튼 출처이고, 손으로 옮기면 바로 손 출처다. */
+    val settledOrigin: MapCenterOrigin
+        get() = if (afterLocationButton) MapCenterOrigin.LOCATION_BUTTON else MapCenterOrigin.USER
 
     fun onCameraChange(reason: Int) {
         when (reason) {
             CameraUpdate.REASON_GESTURE -> {
                 movedFromAppStart = true
                 contentCenter = null
+                afterLocationButton = false
             }
             // SDK 위치 추적 이동(`REASON_LOCATION`)은 따라가기 모드를 쓰지 않아 생기지 않는다.
             // 앱 이동은 시작 위치로 옮길 때뿐이다(도형·버튼 이동은 [beforeContentMove] 로 표시). 확대·축소 버튼과 여백 변경은 중심을 바꾸지 않는다.
