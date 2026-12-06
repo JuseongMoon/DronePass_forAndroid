@@ -37,6 +37,12 @@ internal val LocationWeatherDescriptionBlocks = listOf(
     BulletBlockRes(R.string.settings_location_weather_heading_off, R.array.settings_location_weather_off_lines),
 )
 
+/** 위치정보 화면의 스위치 수. 설정 첫 화면에는 '켜짐 2개 중 n개'처럼 켜진 개수만 보인다. */
+internal const val LocationConsentToggleCount = 2
+
+internal fun locationConsentOnCount(currentLocationAllowed: Boolean, weatherAndSunAllowed: Boolean): Int =
+    listOf(currentLocationAllowed, weatherAndSunAllowed).count { it }
+
 /** 철회 확인 창: 제목 한 줄 + 글머리 줄. */
 internal data class LocationWithdrawCopy(val title: Int, val lines: Int)
 

@@ -1008,7 +1008,7 @@
     <string-array name="settings_location_map_lines">
         <item>켜면 지도에 현재 위치를 표시하고, 앱을 열 때 지도를 현재 위치로 옮깁니다.</item>
         <item>끄면 표시하지 않습니다.</item>
-        <item>이 버전에서는 이 항목이 켜져 있으면 위치 권한과 관계없이:</item>
+        <item>이 버전에서는 이 항목이 켜져 있으면 기기의 위치 권한과 관계없이:</item>
         <item>- 지도에서 보는 곳의 날씨·일출/일몰을 표시하지 않습니다.</item>
         <item>- 그곳 기준의 일출·일몰 알림도 예약하지 않습니다.</item>
         <item>끈 뒤에도 앱을 다시 시작할 때까지는 같습니다.</item>
@@ -1046,4 +1046,5 @@
     <string-array name="settings_location_permission_lines">
         <item>기기 설정에서 위치 권한도 끌 수 있습니다.</item>
     </string-array>
+    <string name="settings_location_summary">켜짐 %2$d개 중 %1$d개</string>
 </resources>

@@ -902,7 +902,7 @@
 
     <!-- 3.6.0 법무 준수: 위치정보 동의·사업자 정보·결제 고지·약관 개정 안내 (iOS 와 같은 문구) -->
     <string name="location_consent_title">Location Data Consent (Optional)</string>
-    <string name="location_consent_body_intro">DronePass uses your device\'s current location for:</string>
+    <string name="location_consent_body_intro">DronePass uses your device’s current location for:</string>
     <string name="location_consent_item_map">Show my current location on the map</string>
     <string name="location_consent_item_weather">Weather, sunrise/sunset information and alerts for my current location</string>
     <string name="location_consent_age">I am 14 years of age or older (users under 14 cannot use location features)</string>
@@ -999,7 +999,9 @@
     <string-array name="settings_location_map_lines">
         <item>When on, your current location is shown on the map, and the map moves to it when you open the app.</item>
         <item>When off, it isn’t shown.</item>
-        <item>In this version, while this is on, weather and sunrise/sunset for the area you’re viewing on the map aren’t shown and sunrise/sunset alerts for that area aren’t scheduled, even if location access is off on your device.</item>
+        <item>In this version, while this is on, even if location access is off on your device:</item>
+        <item>- Weather and sunrise/sunset for the area you’re viewing on the map aren’t shown.</item>
+        <item>- Sunrise/sunset alerts for that area aren’t scheduled.</item>
         <item>This continues after you turn it off until the app restarts.</item>
     </string-array>
     <string-array name="settings_location_weather_on_lines">
@@ -1011,7 +1013,7 @@
         <item>Sunrise/sunset alerts may not arrive until new ones are scheduled.</item>
     </string-array>
     <string-array name="settings_location_withdraw_lines_map">
-        <item>We’ll turn off the display of your current location.</item>
+        <item>We’ll turn off the display of your current location on the map.</item>
         <item>We’ll delete this feature’s entries from Location Usage History in the app.</item>
         <item>If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</item>
     </string-array>
@@ -1024,7 +1026,7 @@
     </string-array>
     <string-array name="location_consent_info_lines">
         <item>Your location is used only to provide these features.</item>
-        <item>The Company never stores your location together with information that identifies you.</item>
+        <item>The Company never stores it together with information that identifies you.</item>
         <item>To get weather, your location rounded to about 1 km is sent to Apple Weather (WeatherKit) through the Company’s server.</item>
         <item>If sunrise/sunset alerts are on, alert times are recalculated from your last location even when the app is closed.</item>
     </string-array>
@@ -1035,4 +1037,5 @@
     <string-array name="settings_location_permission_lines">
         <item>You can also turn off location permission in your device settings.</item>
     </string-array>
+    <string name="settings_location_summary">%1$d of %2$d on</string>
 </resources>

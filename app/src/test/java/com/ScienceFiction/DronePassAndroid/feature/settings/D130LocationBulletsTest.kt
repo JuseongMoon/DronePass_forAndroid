@@ -6,23 +6,22 @@ import com.ScienceFiction.DronePassAndroid.ui.component.BulletLine
 import com.ScienceFiction.DronePassAndroid.ui.component.bulletLinesOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * D-130: 3.6.7 위치정보 설정 개편. 한국어 줄은 총괄 초안(COPY_LocationSettings_Bullets v1 2절·4절)에서
- * 그대로 옮긴 글자다. 문구가 확정되면 이 표와 strings.xml 의 item 을 함께 바꾼다.
+ * D-130: 3.6.7 위치정보 설정 개편. 아래 표는 regulatory 검토본(COPY_LocationSettings_Bullets v2 2절·4절)에서
+ * 기계적으로 뽑은 글자다(ko·en). 대표가 화면을 보고 확정하면 이 표와 strings.xml 의 item 을 함께 바꾼다.
  */
 class D130LocationBulletsTest {
 
-    private val draftKo: Map<String, List<String>> = mapOf(
+    private val koArrays: Map<String, List<String>> = mapOf(
         "settings_location_map_lines" to listOf(
             "켜면 지도에 현재 위치를 표시하고, 앱을 열 때 지도를 현재 위치로 옮깁니다.",
             "끄면 표시하지 않습니다.",
-            "이 버전에서는 이 항목이 켜져 있으면 위치 권한과 관계없이:",
+            "이 버전에서는 이 항목이 켜져 있으면 기기의 위치 권한과 관계없이:",
             "- 지도에서 보는 곳의 날씨·일출/일몰을 표시하지 않습니다.",
             "- 그곳 기준의 일출·일몰 알림도 예약하지 않습니다.",
             "끈 뒤에도 앱을 다시 시작할 때까지는 같습니다.",
@@ -57,15 +56,83 @@ class D130LocationBulletsTest {
             "동의하지 않아도 지도, 비행 구역 저장 등 다른 기능은 그대로 이용할 수 있습니다.",
             "동의는 설정에서 언제든 철회할 수 있습니다.",
         ),
-        "settings_location_permission_lines" to listOf("기기 설정에서 위치 권한도 끌 수 있습니다."),
+        "settings_location_permission_lines" to listOf(
+            "기기 설정에서 위치 권한도 끌 수 있습니다.",
+        ),
     )
 
-    private val draftKoTitles = mapOf(
-        "settings_location_withdraw_title_map" to "지도 현재 위치 표시 동의를 철회할까요?",
-        "settings_location_withdraw_title_weather" to "현재 위치 날씨·일출/일몰 동의를 철회할까요?",
+    private val koStrings: Map<String, String> = mapOf(
         "settings_location_weather_heading_on" to "켜면",
         "settings_location_weather_heading_off" to "끄거나 기기의 위치 권한이 꺼져 있으면",
+        "settings_location_withdraw_title_map" to "지도 현재 위치 표시 동의를 철회할까요?",
+        "settings_location_withdraw_title_weather" to "현재 위치 날씨·일출/일몰 동의를 철회할까요?",
+        "location_consent_title" to "위치정보 이용 동의 (선택)",
+        "location_consent_body_intro" to "DronePass는 아래 기능에 기기의 현재 위치를 사용합니다.",
+        "settings_section_location" to "위치정보",
+        "settings_location_permission_header" to "기기 위치 권한",
+        "location_consent_item_map" to "지도에 현재 위치 표시",
+        "location_consent_item_weather" to "현재 위치의 날씨·일출/일몰 정보와 알림",
+        "settings_location_history" to "위치정보 이용 기록",
     )
+
+    private val enArrays: Map<String, List<String>> = mapOf(
+        "settings_location_map_lines" to listOf(
+            "When on, your current location is shown on the map, and the map moves to it when you open the app.",
+            "When off, it isn’t shown.",
+            "In this version, while this is on, even if location access is off on your device:",
+            "- Weather and sunrise/sunset for the area you’re viewing on the map aren’t shown.",
+            "- Sunrise/sunset alerts for that area aren’t scheduled.",
+            "This continues after you turn it off until the app restarts.",
+        ),
+        "settings_location_weather_on_lines" to listOf(
+            "Weather and sunrise/sunset are shown for your device’s current location, and sunrise/sunset alerts are scheduled for it.",
+        ),
+        "settings_location_weather_off_lines" to listOf(
+            "Your current location isn’t used, and weather and sunrise/sunset are shown for the area you’re viewing on the map.",
+            "In this version, they aren’t shown while ‘Show my current location on the map’ is on.",
+            "Sunrise/sunset alerts may not arrive until new ones are scheduled.",
+        ),
+        "settings_location_withdraw_lines_map" to listOf(
+            "We’ll turn off the display of your current location on the map.",
+            "We’ll delete this feature’s entries from Location Usage History in the app.",
+            "If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.",
+        ),
+        "settings_location_withdraw_lines_weather" to listOf(
+            "Weather and sunrise/sunset may switch to the map center or not appear.",
+            "You may not receive sunrise/sunset alerts until new ones are scheduled.",
+            "We’ll delete your location saved for this feature.",
+            "We’ll delete this feature’s entries from Location Usage History in the app.",
+            "If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.",
+        ),
+        "location_consent_info_lines" to listOf(
+            "Your location is used only to provide these features.",
+            "The Company never stores it together with information that identifies you.",
+            "To get weather, your location rounded to about 1 km is sent to Apple Weather (WeatherKit) through the Company’s server.",
+            "If sunrise/sunset alerts are on, alert times are recalculated from your last location even when the app is closed.",
+        ),
+        "location_consent_optional_lines" to listOf(
+            "You can use all other features, such as the map and saved flight areas, without consenting.",
+            "You can withdraw consent anytime in Settings.",
+        ),
+        "settings_location_permission_lines" to listOf(
+            "You can also turn off location permission in your device settings.",
+        ),
+    )
+
+    private val enStrings: Map<String, String> = mapOf(
+        "settings_location_weather_heading_on" to "When on",
+        "settings_location_weather_heading_off" to "When off, or when location access is off on your device",
+        "settings_location_withdraw_title_map" to "Withdraw consent to show your current location on the map?",
+        "settings_location_withdraw_title_weather" to "Withdraw consent to weather and sunrise/sunset for your current location?",
+        "location_consent_title" to "Location Data Consent (Optional)",
+        "location_consent_body_intro" to "DronePass uses your device’s current location for:",
+        "settings_section_location" to "Location Data",
+        "settings_location_permission_header" to "Device location permission",
+        "location_consent_item_map" to "Show my current location on the map",
+        "location_consent_item_weather" to "Weather, sunrise/sunset information and alerts for my current location",
+        "settings_location_history" to "Location Usage History",
+    )
+
 
     /** 줄 배열로 바뀌어 더는 쓰지 않는 긴 문단 키. */
     private val removedKeys = listOf(
@@ -106,31 +173,31 @@ class D130LocationBulletsTest {
     }
 
     @Test
-    fun `korean lines match the draft line by line`() {
-        val ko = arrays("values")
-        draftKo.forEach { (key, lines) -> assertEquals(key, lines, ko[key]) }
-        val koStrings = strings("values")
-        draftKoTitles.forEach { (key, text) -> assertEquals(key, text, koStrings[key]) }
-    }
-
-    @Test
-    fun `english has every array and title, with no empty line`() {
-        val en = arrays("values-en")
-        val enStrings = strings("values-en")
-        draftKo.keys.forEach { key ->
-            val lines = requireNotNull(en[key]) { "en $key 없음" }
-            assertTrue(key, lines.isNotEmpty() && lines.all { it.isNotBlank() })
+    fun `lines and titles match the v2 copy in both languages`() {
+        listOf("values" to (koArrays to koStrings), "values-en" to (enArrays to enStrings)).forEach { (dir, expected) ->
+            val actualArrays = arrays(dir)
+            val actualStrings = strings(dir)
+            expected.first.forEach { (key, lines) -> assertEquals("$dir $key", lines, actualArrays[key]) }
+            expected.second.forEach { (key, text) -> assertEquals("$dir $key", text, actualStrings[key]) }
         }
-        draftKoTitles.keys.forEach { key -> assertTrue(key, enStrings[key].orEmpty().isNotBlank()) }
     }
 
     @Test
     fun `lines carry no bullet glyph of their own`() {
         listOf("values", "values-en").forEach { dir ->
-            arrays(dir).filterKeys { it in draftKo }.forEach { (key, lines) ->
+            arrays(dir).filterKeys { it in koArrays }.forEach { (key, lines) ->
                 lines.forEach { line -> assertFalse("$dir $key: $line", line.startsWith("•") || line.startsWith("·")) }
             }
         }
+    }
+
+    @Test
+    fun `settings row shows only a neutral count of switches that are on`() {
+        assertEquals(0, locationConsentOnCount(currentLocationAllowed = false, weatherAndSunAllowed = false))
+        assertEquals(1, locationConsentOnCount(currentLocationAllowed = false, weatherAndSunAllowed = true))
+        assertEquals(2, locationConsentOnCount(currentLocationAllowed = true, weatherAndSunAllowed = true))
+        assertEquals("켜짐 %2\$d개 중 %1\$d개", strings("values")["settings_location_summary"])
+        assertEquals("%1\$d of %2\$d on", strings("values-en")["settings_location_summary"])
     }
 
     @Test

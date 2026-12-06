@@ -442,8 +442,14 @@ private fun SettingsMainContent(
             // ===== 6. 위치정보 (위치정보법 제19조·제24조: 선택 동의, 언제든 철회, 이용 기록 열람) =====
             // D-130: 스위치와 개조식 설명은 한 단계 안쪽 화면에 둔다.
             InsetGroupedSection {
+                // 켜진 개수만 중립으로 보인다. 경고 색·배지·'필요'·'권장'은 쓰지 않는다(regulatory, D-130 v2).
                 InsetGroupedRow(
                     title = stringResource(R.string.settings_section_location),
+                    value = stringResource(
+                        R.string.settings_location_summary,
+                        locationConsentOnCount(currentLocationConsent, weatherAndSunConsent),
+                        LocationConsentToggleCount,
+                    ),
                     showChevron = true,
                     onClick = { showLocationSettings = true },
                 )
