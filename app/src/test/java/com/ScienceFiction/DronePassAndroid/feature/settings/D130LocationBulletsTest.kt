@@ -6,6 +6,7 @@ import com.ScienceFiction.DronePassAndroid.ui.component.BulletLine
 import com.ScienceFiction.DronePassAndroid.ui.component.bulletLinesOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -231,5 +232,19 @@ class D130LocationBulletsTest {
             LocationWeatherDescriptionBlocks.map { it.heading },
         )
         assertEquals(listOf<Int?>(null), LocationMapDescriptionBlocks.map { it.heading })
+    }
+
+    @Test
+    fun `location row sits in a Privacy group after Map Display and before App`() {
+        val source = File(resRoot.parentFile, "java/com/ScienceFiction/DronePassAndroid/feature/settings/SettingsScreen.kt").readText()
+        val order = listOf(
+            "header = stringResource(R.string.settings_section_map_display)",
+            "header = stringResource(R.string.settings_section_privacy)",
+            "title = stringResource(R.string.settings_section_location)",
+            "header = stringResource(R.string.settings_section_app_info)",
+        ).map { token -> source.indexOf(token).also { assertTrue(token, it >= 0) } }
+        assertEquals(order.sorted(), order)
+        assertEquals("개인정보", strings("values")["settings_section_privacy"])
+        assertEquals("Privacy", strings("values-en")["settings_section_privacy"])
     }
 }

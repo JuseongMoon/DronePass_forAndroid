@@ -922,6 +922,7 @@
     <string name="location_consent_required_review">동의 화면 보기</string>
     <string name="location_current_location_button">현재 위치</string>
     <string name="weather_basis_map_center">지도 중심 기준</string>
+    <string name="settings_section_privacy">개인정보</string>
     <string name="settings_section_location">위치정보</string>
     <string name="settings_location_withdraw">철회</string>
     <!-- D-113: 설정의 두 스위치 아래 고정 설명(대표 확정 문구, 글자를 바꾸지 않는다) -->
