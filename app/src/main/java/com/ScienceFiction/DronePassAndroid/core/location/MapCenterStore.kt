@@ -92,8 +92,21 @@ enum class LocationButtonVisibility {
 class LocationButtonPolicy(
     val visibility: LocationButtonVisibility,
     val buttonCenterNeedsWeatherConsent: Boolean,
+    val buttonCenterWhenPermissionOff: ButtonCenterWhenPermissionOff = ButtonCenterWhenPermissionOff.KEEP_UNUSED,
 ) {
     @Inject constructor() : this(LocationButtonVisibility.ALWAYS, buttonCenterNeedsWeatherConsent = false)
+}
+
+/**
+ * [LocationButtonPolicy.buttonCenterNeedsWeatherConsent] 일 때 OS 위치 권한만 꺼진 경우의 버튼 중심 처리.
+ * 동의를 철회한 경우는 이와 관계없이 늘 지운다(법 의무, [LocationConsentRepository.withdraw]).
+ */
+enum class ButtonCenterWhenPermissionOff {
+    /** 남겨 두고 권한이 꺼진 동안 쓰지 않는다(총괄 제안, 대표 확인 중). */
+    KEEP_UNUSED,
+
+    /** 지운다. */
+    DELETE,
 }
 
 /** OS 위치 권한. 시험에서는 고정값으로 바꾼다. */
@@ -165,6 +178,12 @@ class MapCenterStore @Inject constructor(
         if (isLocationButtonCenterUsable(preferences)) return preferences
         if (liveOrigin == MapCenterOrigin.LOCATION_BUTTON) liveCenter = null
         if (storedLocationButtonCenter(preferences) == null) return preferences
+        // 동의는 있고 OS 권한만 꺼졌으면 정책에 따라 남겨 두고 쓰지 않는다([storedBasisCenter] 가 건너뛴다).
+        if (isLocationButtonConsentGiven(preferences) &&
+            policy.buttonCenterWhenPermissionOff == ButtonCenterWhenPermissionOff.KEEP_UNUSED
+        ) {
+            return preferences
+        }
         return try {
             dataStore.edit { it.removeLocationButtonCenter() }
         } catch (e: IOException) {
@@ -175,14 +194,15 @@ class MapCenterStore @Inject constructor(
 
     /** 버튼으로 옮긴 중심을 기준으로 써도 되는지(정책과 P2 동의·권한). */
     private fun isLocationButtonCenterUsable(preferences: Preferences): Boolean =
-        !policy.buttonCenterNeedsWeatherConsent || (
-            isLocationPurposeAllowed(storedLocationConsent(preferences), LocationPurpose.WEATHER_AND_SUN, LOCATION_TERMS_VERSION) &&
-                permission.isGranted()
-            )
+        !policy.buttonCenterNeedsWeatherConsent || (isLocationButtonConsentGiven(preferences) && permission.isGranted())
 
-    /** 저장된 기준 중심: 버튼 중심이 있으면 그것, 아니면 손·도형 중심. */
+    private fun isLocationButtonConsentGiven(preferences: Preferences): Boolean =
+        isLocationPurposeAllowed(storedLocationConsent(preferences), LocationPurpose.WEATHER_AND_SUN, LOCATION_TERMS_VERSION)
+
+    /** 저장된 기준 중심: 쓸 수 있는 버튼 중심이 있으면 그것, 아니면 손·도형 중심. */
     private fun storedBasisCenter(preferences: Preferences): Coordinate? =
-        storedLocationButtonCenter(preferences) ?: storedMapCenter(preferences)
+        storedLocationButtonCenter(preferences)?.takeIf { isLocationButtonCenterUsable(preferences) }
+            ?: storedMapCenter(preferences)
 
     /** 날씨 요청을 보내기 직전에 지도 중심을 써도 되는지. */
     suspend fun isUsable(): Boolean = usablePreferences() != null

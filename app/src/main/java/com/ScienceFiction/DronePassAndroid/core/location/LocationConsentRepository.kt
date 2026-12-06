@@ -86,6 +86,9 @@ class LocationConsentRepository @Inject constructor(
                 preferences.remove(UserLocationKeys.KEY_LAST_LATITUDE)
                 preferences.remove(UserLocationKeys.KEY_LAST_LONGITUDE)
             }
+            // '내 위치' 버튼으로 옮긴 중심은 기기 위치에서 왔다. P1·P2 어느 쪽을 철회해도 지운다(regulatory J-9 3-3).
+            // 손·도형으로 옮긴 중심은 이용자가 고른 곳이라 남긴다.
+            preferences.removeLocationButtonCenter()
             if (!isAnyLocationPurposeAllowed(storedLocationConsent(preferences), currentVersion)) {
                 preferences[LocationConsentKeys.AGE_CONFIRMED] = false
             }

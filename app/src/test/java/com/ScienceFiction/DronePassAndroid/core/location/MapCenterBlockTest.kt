@@ -286,7 +286,11 @@ class MapCenterBlockTest {
     fun `with the consent policy a button center is used only with P2 and permission and is cleared otherwise`() = runBlocking {
         val dataStore = testPreferencesDataStore(folder.root)
         var granted = true
-        val policy = LocationButtonPolicy(LocationButtonVisibility.WEATHER_CONSENT_ONLY, buttonCenterNeedsWeatherConsent = true)
+        val policy = LocationButtonPolicy(
+            LocationButtonVisibility.WEATHER_CONSENT_ONLY,
+            buttonCenterNeedsWeatherConsent = true,
+            buttonCenterWhenPermissionOff = ButtonCenterWhenPermissionOff.DELETE,
+        )
         val consent = LocationConsentRepository(dataStore)
         val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }, policy)
         store.onMapCenterChanged(chosen)
@@ -324,10 +328,56 @@ class MapCenterBlockTest {
     }
 
     @Test
+    fun `with the consent policy turning off only the OS permission keeps the button center unused`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        var granted = true
+        val policy = LocationButtonPolicy(LocationButtonVisibility.WEATHER_CONSENT_ONLY, buttonCenterNeedsWeatherConsent = true)
+        val consent = LocationConsentRepository(dataStore)
+        val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }, policy)
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        store.onMapCenterChanged(chosen)
+        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+
+        // 권한만 끄면 버튼 중심은 남겨 두고 쓰지 않는다.
+        granted = false
+        assertEquals(chosen, store.weatherBasisCenter())
+        assertEquals(chosen, store.alarmBasisCenter())
+        assertEquals(other.latitude, dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE]!!, 0.0)
+
+        // 권한을 다시 켜면 다시 쓴다.
+        granted = true
+        assertEquals(other, store.alarmBasisCenter())
+    }
+
+    @Test
+    fun `withdrawing P1 or P2 always removes the button center and keeps the hand or shape center`() = runBlocking {
+        for (purpose in listOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN)) {
+            val dataStore = testPreferencesDataStore(folder.newFolder())
+            val process = Process(dataStore)
+            process.consent.submitConsent(
+                setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN),
+                ageConfirmed = true,
+            )
+            process.store.onMapCenterChanged(chosen)
+            process.store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+            assertEquals(other.latitude, dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE]!!, 0.0)
+
+            process.consent.withdraw(purpose)
+
+            val stored = dataStore.data.first()
+            assertNull("$purpose", stored[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+            assertNull("$purpose", stored[LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE])
+            assertEquals("$purpose", chosen.latitude, stored[LocationConsentKeys.MAP_CENTER_LATITUDE]!!, 0.0)
+            assertEquals("$purpose", chosen, Process(dataStore).store.alarmBasisCenter())
+        }
+    }
+
+    @Test
     fun `the default policy keeps the D-115 behavior`() {
         val policy = LocationButtonPolicy()
         assertEquals(LocationButtonVisibility.ALWAYS, policy.visibility)
         assertFalse(policy.buttonCenterNeedsWeatherConsent)
+        assertEquals(ButtonCenterWhenPermissionOff.KEEP_UNUSED, policy.buttonCenterWhenPermissionOff)
     }
 
     @Test
