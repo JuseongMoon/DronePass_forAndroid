@@ -61,6 +61,20 @@ internal sealed interface SunAlarmBasisResolution {
  */
 internal enum class SunAlarmReconcileAction { KEEP, CLEAR_LEGACY_TIMES, CANCEL_AND_CLEAR }
 
+/**
+ * 일출·일몰 알림의 기준. 내 위치는 P2 동의와 OS 권한이 모두 있을 때만이다. 권한이 꺼진 동안(일시 중지)은 기기 위치를
+ * 읽거나 알림용으로 남긴 위치를 쓰지 않으므로 이용 기록도 새로 남지 않는다(regulatory J-9 3-4).
+ */
+internal fun sunAlarmBasisFor(
+    weatherAllowed: Boolean,
+    permissionGranted: Boolean,
+    mapCenterAvailable: Boolean,
+): SunAlarmBasis? = when {
+    weatherAllowed && permissionGranted -> SunAlarmBasis.DEVICE
+    mapCenterAvailable -> SunAlarmBasis.MAP_CENTER
+    else -> null
+}
+
 internal fun resolveSunAlarmReconcileAction(stored: SunAlarmBasis?, current: SunAlarmBasis?): SunAlarmReconcileAction =
     when {
         stored == current && stored != null -> SunAlarmReconcileAction.KEEP
@@ -342,11 +356,13 @@ class NotificationScheduleRestorer @Inject constructor(
             LocationPurpose.WEATHER_AND_SUN,
             LOCATION_TERMS_VERSION,
         )
-        if (weatherAllowed && hasLocationPermission(appContext)) {
-            return SunAlarmBasisResolution.Known(SunAlarmBasis.DEVICE)
+        val permissionGranted = hasLocationPermission(appContext)
+        val mapCenterAvailable = if (weatherAllowed && permissionGranted) {
+            false
+        } else {
+            mapCenterStore.alarmBasisCenter() != null
         }
-        val mapCenterAvailable = mapCenterStore.alarmBasisCenter() != null
-        return SunAlarmBasisResolution.Known(if (mapCenterAvailable) SunAlarmBasis.MAP_CENTER else null)
+        return SunAlarmBasisResolution.Known(sunAlarmBasisFor(weatherAllowed, permissionGranted, mapCenterAvailable))
     }
 
     private suspend fun rescheduleEndDateAlarms() {
