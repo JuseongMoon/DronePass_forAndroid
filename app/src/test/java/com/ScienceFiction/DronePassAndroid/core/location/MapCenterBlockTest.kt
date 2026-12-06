@@ -445,6 +445,46 @@ class MapCenterBlockTest {
     }
 
     /**
+     * regulatory 4-6(위치정보법 제23조①, 목적 달성 시 파기): 손이나 도형으로 옮겨 새 시작 위치가 저장되면 보관 중인
+     * 버튼 위치를 지운다. 권한을 끈 동안 옮긴 경우도 같다.
+     * 버튼 → 권한 끔 → 손(또는 도형) 이동 → 재시작 → 권한 다시 켬 → 버튼 위치는 없고 손(도형) 위치에서 시작.
+     */
+    @Test
+    fun `a hand or shape move while the permission is off discards the kept button center`() = runBlocking {
+        val handCenter = Coordinate(36.35, 127.38)
+        for (label in listOf("hand", "shape")) {
+            val dataStore = testPreferencesDataStore(folder.newFolder())
+            val consent = LocationConsentRepository(dataStore)
+            consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+            var granted = true
+            MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted }).apply {
+                onMapCenterChanged(chosen)
+                onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+            }
+            assertEquals(label, other.latitude, dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE]!!, 0.0)
+
+            // 권한을 끈 채 다시 연 실행에서 손(또는 도형)으로 옮긴다. 손·도형 이동의 출처는 USER 다.
+            granted = false
+            val pausedRun = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted })
+            val tracker = MapCameraMoveTracker()
+            if (label == "hand") tracker.onCameraChange(CameraUpdate.REASON_GESTURE) else tracker.beforeContentMove(handCenter)
+            assertEquals(label, MapCenterOrigin.USER, tracker.settledOrigin)
+            pausedRun.onMapCenterChanged(handCenter, tracker.movedFromAppStart, tracker.settledOrigin)
+
+            // 버튼 위치는 그때 지워진다.
+            assertNull(label, dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+            assertNull(label, dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE])
+
+            // 재시작한 뒤 권한을 다시 켜도 버튼 위치는 돌아오지 않고, 손(도형) 위치에서 시작한다.
+            granted = true
+            val next = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { granted })
+            assertEquals(label, handCenter, next.lastViewedCenter())
+            assertEquals(label, handCenter, next.alarmBasisCenter())
+            assertEquals(label, MapWeatherBasis(handCenter, fromLocationButton = false), next.weatherBasis())
+        }
+    }
+
+    /**
      * 시나리오 5-5(regulatory 4-2): 같은 실행 중 권한을 다시 허용해도 카메라를 옮기지 않고, 화면 기준을 버튼 값으로 바꾸지
      * 않는다(보이는 중심 그대로). 버튼 값은 다음 실행의 시작 위치와 알림 기준으로만 돌아온다.
      */
