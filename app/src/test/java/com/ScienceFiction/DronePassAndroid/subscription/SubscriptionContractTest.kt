@@ -37,6 +37,9 @@ class SubscriptionContractTest {
     private fun Map<*, *>.limits(): QuotaLimits = QuotaLimits(int("freeShapes"), int("freeSketches"), int("freeDrones"))
     private fun Map<*, *>.cutoff(): LegacyCutoff = LegacyCutoff(int("iosOriginalBuildBefore"), Instant.parse(string("accountCreatedBefore")))
 
+    /** 3.7.0에서 생긴 행동. 3.6.x 줄의 앱에는 없다. */
+    private val ThreeSevenZeroOnlyActions = setOf("addTag")
+
     @Test fun `compiled defaults match shared fixture`() {
         val root = fixture()
         assertEquals(QuotaLimits.fallback, root.map("limits").limits())
@@ -44,7 +47,12 @@ class SubscriptionContractTest {
     }
 
     @Test fun `all decision cases match shared fixture`() {
-        fixture().cases("decisionCases").forEach { row ->
+        val all = fixture().cases("decisionCases")
+        // 3.6.x 줄에는 태그가 없다(3.7.0). 공유 자료의 태그 사례(addTag)는 건너뛰고, 건너뛴 수를 확인한다.
+        val (tagCases, cases) = all.partition { it.string("action") in ThreeSevenZeroOnlyActions }
+        assertEquals(6, tagCases.size)
+        assertEquals(23, cases.size)
+        cases.forEach { row ->
             val action = when (row.string("action")) {
                 "createShape" -> QuotaAction.CREATE_SHAPE
                 "duplicateShape" -> QuotaAction.DUPLICATE_SHAPE

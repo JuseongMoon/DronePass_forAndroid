@@ -92,13 +92,22 @@ class AccountSessionContractTest {
         "legacyOtherAccount" to ImportPromptKind.LEGACY_OTHER_ACCOUNT,
     )
 
+    /**
+     * 3.6.x 줄에는 태그가 없다(3.7.0). 공유 자료에서 기기 데이터에 태그가 들어간 사례(`local.tags`)는 건너뛴다.
+     */
+    private fun Map<*, *>.casesWithoutTags(key: String): List<Map<*, *>> =
+        maps(key).filterNot { row -> (row["local"] as? Map<*, *>)?.containsKey("tags") == true }
+
     @Test fun `fixture has 65 cases and every action and prompt kind is known`() {
         val root = fixture()
         assertEquals(1.0, (root.required("schemaVersion") as Number).toDouble(), 0.0)
-        val counts = listOf(
+        val keys = listOf(
             "sessionCases", "migrationCases", "deviceHasDataCases", "importCandidateCases", "deletionCheckCases",
             "reloadClassificationCases",
-        ).map { root.list(it).size }
+        )
+        val counts = keys.map { root.casesWithoutTags(it).size }
+        // 건너뛴 태그 사례: 기기 데이터 2개, 가져오기 후보 6개(3.7.0).
+        assertEquals(listOf(0, 0, 2, 6, 0, 0), keys.map { root.list(it).size - root.casesWithoutTags(it).size })
         assertEquals(listOf(26, 5, 5, 11, 9, 9), counts)
         assertEquals(65, counts.sum())
         assertEquals(DELETION_CHECK_GRACE_MINUTES.toDouble(), (root.required("deletionCheckGraceMinutes") as Number).toDouble(), 0.0)
@@ -194,7 +203,7 @@ class AccountSessionContractTest {
     }
 
     @Test fun `device data presence matches the shared fixture`() {
-        fixture().maps("deviceHasDataCases").forEach { row ->
+        fixture().casesWithoutTags("deviceHasDataCases").forEach { row ->
             val local = row.map("local")
             val hasData = deviceHasAccountData(
                 shapes = local.maps("shapes").map { it.shape() },
@@ -207,7 +216,7 @@ class AccountSessionContractTest {
 
     @Test fun `import candidates match the shared fixture`() {
         val now = Instant.parse("2026-10-02T00:00:00Z").toEpochMilli()
-        fixture().maps("importCandidateCases").forEach { row ->
+        fixture().casesWithoutTags("importCandidateCases").forEach { row ->
             val name = row.string("name")
             val local = row.map("local")
             val server = row.map("server")
