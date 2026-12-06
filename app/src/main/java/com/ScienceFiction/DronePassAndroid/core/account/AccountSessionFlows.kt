@@ -1,5 +1,6 @@
 package com.ScienceFiction.DronePassAndroid.core.account
 
+import com.ScienceFiction.DronePassAndroid.core.location.LocationConsentKeys
 import com.ScienceFiction.DronePassAndroid.R
 import android.app.Activity
 import android.content.Context
@@ -62,7 +63,11 @@ import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 기기 계정 데이터를 지울 때 함께 지우는 DataStore 키(동기화·선택·백업 표시). 위치 동의·화면 설정 등 기기 항목은 남긴다. */
+/**
+ * 기기 계정 데이터를 지울 때(로그아웃·탈퇴) 함께 지우는 DataStore 키(동기화·선택·백업 표시, 지도 시작 위치).
+ * 지도 시작 위치(손·도형, '내 위치' 버튼)는 regulatory 4-7에 따라 지운다. 알림용 위치(last_known_*)는 알림 기능에 묶여
+ * 따로 지우는 경로가 있어 남기고, 위치 동의 상태와 이용 기록(보관 의무, 철회할 때만 지움)·화면 설정도 남긴다.
+ */
 internal val DEVICE_ACCOUNT_DATA_PREFERENCE_KEYS: List<Preferences.Key<*>> = listOf(
     SyncPreferenceKeys.LAST_SYNC_TIME,
     SyncPreferenceKeys.LAST_LOCAL_MODIFICATION_TIME,
@@ -79,6 +84,10 @@ internal val DEVICE_ACCOUNT_DATA_PREFERENCE_KEYS: List<Preferences.Key<*>> = lis
     DroneSelectionPreferenceKeys.LEGACY_SELECTED_DRONE_IDS,
     ShapeEditPreferenceKeys.LAST_SELECTED_DRONE_ID,
     ShapeEditPreferenceKeys.LEGACY_LAST_SELECTED_DRONE_ID,
+    LocationConsentKeys.MAP_CENTER_LATITUDE,
+    LocationConsentKeys.MAP_CENTER_LONGITUDE,
+    LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE,
+    LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE,
 )
 
 /** 로그아웃 ① 업로드·대기 쓰기 확인의 제한 시간. 넘기면 오프라인으로 보고 사용자에게 묻는다. */

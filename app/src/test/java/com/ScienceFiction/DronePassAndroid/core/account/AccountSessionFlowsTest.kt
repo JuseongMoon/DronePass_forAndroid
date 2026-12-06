@@ -431,6 +431,10 @@ class AccountSessionFlowsTest {
                 DroneSelectionPreferenceKeys.LEGACY_SELECTED_DRONE_IDS,
                 ShapeEditPreferenceKeys.LAST_SELECTED_DRONE_ID,
                 ShapeEditPreferenceKeys.LEGACY_LAST_SELECTED_DRONE_ID,
+                com.ScienceFiction.DronePassAndroid.core.location.LocationConsentKeys.MAP_CENTER_LATITUDE,
+                com.ScienceFiction.DronePassAndroid.core.location.LocationConsentKeys.MAP_CENTER_LONGITUDE,
+                com.ScienceFiction.DronePassAndroid.core.location.LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE,
+                com.ScienceFiction.DronePassAndroid.core.location.LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE,
             ),
             DEVICE_ACCOUNT_DATA_PREFERENCE_KEYS.toSet(),
         )

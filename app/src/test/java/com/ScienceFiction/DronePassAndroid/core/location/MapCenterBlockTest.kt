@@ -508,6 +508,48 @@ class MapCenterBlockTest {
     }
 
     /**
+     * regulatory 4-7: 로그아웃·탈퇴(같은 정리 함수)는 지도 시작 위치(손·도형, 버튼)를 지운다.
+     * 알림용 위치, 위치 동의 상태, 위치 이용 기록은 남긴다.
+     */
+    @Test
+    fun `logout or account deletion removes the map start keys and keeps alarm location, consent and records`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val consent = LocationConsentRepository(dataStore)
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        assertTrue(consent.recordUsage(LocationUsage(LocationUsagePurpose.WEATHER, LocationRecipient.WEATHERKIT_VIA_SERVER)))
+        dataStore.edit {
+            it[com.ScienceFiction.DronePassAndroid.core.data.UserLocationKeys.KEY_LAST_LATITUDE] = 35.18
+            it[com.ScienceFiction.DronePassAndroid.core.data.UserLocationKeys.KEY_LAST_LONGITUDE] = 129.08
+        }
+        MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { true }).apply {
+            onMapCenterChanged(chosen)
+            onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+        }
+        val recordsBefore = consent.usageRecords.first()
+
+        // AccountSessionFlows.wipeDeviceAccountData 가 하는 것과 같은 정리
+        dataStore.edit { preferences ->
+            com.ScienceFiction.DronePassAndroid.core.account.DEVICE_ACCOUNT_DATA_PREFERENCE_KEYS.forEach { preferences.remove(it) }
+        }
+
+        val stored = dataStore.data.first()
+        assertNull(stored[LocationConsentKeys.MAP_CENTER_LATITUDE])
+        assertNull(stored[LocationConsentKeys.MAP_CENTER_LONGITUDE])
+        assertNull(stored[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+        assertNull(stored[LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE])
+        // 다음 실행은 광화문에서 시작한다.
+        val next = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { true })
+        assertNull(next.lastViewedCenter())
+        assertEquals(MapWeatherBasis(MapFallbackCenter, fromLocationButton = false), next.weatherBasis())
+        // 남는 것: 알림용 위치, 동의 상태, 이용 기록
+        assertEquals(35.18, stored[com.ScienceFiction.DronePassAndroid.core.data.UserLocationKeys.KEY_LAST_LATITUDE]!!, 0.0)
+        assertTrue(consent.isAllowed(LocationPurpose.CURRENT_LOCATION))
+        assertTrue(consent.isAllowed(LocationPurpose.WEATHER_AND_SUN))
+        assertEquals(recordsBefore, consent.usageRecords.first())
+        assertTrue(recordsBefore.isNotEmpty())
+    }
+
+    /**
      * 시나리오 5-5(regulatory 4-2): 같은 실행 중 권한을 다시 허용해도 카메라를 옮기지 않고, 화면 기준을 버튼 값으로 바꾸지
      * 않는다(보이는 중심 그대로). 버튼 값은 다음 실행의 시작 위치와 알림 기준으로만 돌아온다.
      */
