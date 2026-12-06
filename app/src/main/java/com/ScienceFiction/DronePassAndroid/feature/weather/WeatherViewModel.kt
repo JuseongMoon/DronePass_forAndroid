@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -82,14 +83,26 @@ internal fun resolveWeatherLocationSource(result: DeviceLocationResult): Weather
     DeviceLocationResult.Unavailable -> WeatherLocationSource.UNAVAILABLE
 }
 
-/** 날씨·일출/일몰의 기준 위치. 화면(지도 카드·시트)에 표시한다(사양 v2 A-8). */
+/**
+ * 날씨·일출/일몰의 기준 위치. 화면(지도 카드·날씨 시트)에 표시하고, TalkBack 도 같은 글자를 읽는다(D-119 4-3 라벨).
+ */
 enum class WeatherLocationBasis(@StringRes val labelRes: Int) {
-    /** 날씨·일출/일몰(P2)에 동의해 기기 위치로 받았다. */
+    /** 스위치가 꺼진 P2 동의·권한 이용자: 기기의 실제 위치로 받았다. */
     DEVICE(R.string.weather_basis_device_location),
 
-    /** 동의가 없어 이용자가 정한 지도 중심으로 받았다. */
+    /** 그 밖: 지도에서 보는 곳(이용자가 옮긴 곳)으로 받았다. */
     MAP_CENTER(R.string.weather_basis_map_center),
 }
+
+/**
+ * 화면에 보일 기준 라벨. 값과 라벨은 함께 바뀐다. 날씨를 기다리거나(값 없음) 조회에 실패하면(오류) 라벨을 숨기고
+ * 오류 문구(E)를 쓴다(D-119 4-3 조건).
+ */
+internal fun displayedWeatherBasis(
+    basis: WeatherLocationBasis?,
+    hasWeather: Boolean,
+    error: WeatherError?,
+): WeatherLocationBasis? = basis?.takeIf { hasWeather && error == null }
 
 /** 화면 날씨 기준의 종류. 바뀌면 이전 종류의 값과 응답을 쓰지 않는다. */
 internal enum class WeatherBasisKind { DEVICE, MAP_CENTER, NONE, UNKNOWN }
@@ -129,7 +142,11 @@ class WeatherViewModel @Inject constructor(
 
     /** 첫 요청 전에는 기준을 알 수 없어 표시하지 않는다(null). */
     private val _locationBasis = MutableStateFlow<WeatherLocationBasis?>(null)
-    val locationBasis: StateFlow<WeatherLocationBasis?> = _locationBasis.asStateFlow()
+
+    /** 화면 라벨: 날씨 값이 있고 오류가 없을 때만 기준을 보인다([displayedWeatherBasis]). */
+    val locationBasis: StateFlow<WeatherLocationBasis?> = combine(_locationBasis, _weatherData, _error) { basis, data, error ->
+        displayedWeatherBasis(basis, hasWeather = data != null, error = error)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _refreshCompleted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val refreshCompleted: SharedFlow<Unit> = _refreshCompleted
@@ -182,7 +199,7 @@ class WeatherViewModel @Inject constructor(
                 preferences[WeatherDroneCategoryPreferenceKey] = category.iosRawValue
                 preferences.remove(LegacyWeatherDroneCategoryPreferenceKey)
             }
-            // WeatherForecastView 는 카테고리 변경 시 현재 위치 기준으로 강제 갱신한다.
+            // WeatherForecastView 는 카테고리 변경 시 기기 위치 기준으로 강제 갱신한다.
             if (
                 shouldFetchWeatherAfterCategorySelection(
                     refreshWeather = refreshWeather,
@@ -210,7 +227,7 @@ class WeatherViewModel @Inject constructor(
     private var mapMoveRefreshJob: Job? = null
 
     /**
-     * 지도 카메라가 멈췄다(D-117). 화면 날씨·일출/일몰은 지도 중심 기준이므로 잠깐 기다린 뒤 그 중심으로 다시 받는다.
+     * 지도 카메라가 멈췄다(D-117). 화면 날씨·일출/일몰은 지도 위치 기준이므로 잠깐 기다린 뒤 그 중심으로 다시 받는다.
      * 같은 0.01° 격자 안이면 리포지토리가 최근 응답을 다시 쓴다.
      */
     fun onMapCenterSettled() {
@@ -299,9 +316,9 @@ class WeatherViewModel @Inject constructor(
                     return
                 }
                 WeatherLocationSource.UNAVAILABLE -> {
-                    // 동의와 권한은 있지만 위치를 받지 못했다. 종류는 내 위치 그대로이므로 값을 비우지 않는다.
+                    // 동의와 권한은 있지만 위치를 받지 못했다(E-1). 종류는 기기 위치 그대로이므로 값을 비우지 않는다.
                     applyBasisKind(WeatherBasisKind.DEVICE)
-                    failWeatherLocation(WeatherError.LocationUnavailable)
+                    failWeatherLocation(WeatherError.DeviceLocationNotReceived)
                     return
                 }
                 // 확인한 뒤 철회·권한 회수가 겹쳤다. 지도 화면 위치로 받는다.
@@ -471,8 +488,11 @@ sealed class WeatherError(
     /** 위치 서비스 비활성 / 마지막 위치도 없음 */
     data object LocationUnavailable : WeatherError(R.string.weather_error_location_unavailable)
 
-    /** 날씨를 받을 위치가 없음(내 위치를 쓸 수 없고 지도 중심도 막힘). '지도 중심 기준'으로 표시하지 않는다. */
+    /** 날씨를 받을 위치가 없음(C-3): 동의 기록·설정을 읽지 못해 기기 위치도 지도 위치도 쓸 수 없다. 기준 라벨은 숨긴다. */
     data object NoLocationForWeather : WeatherError(R.string.weather_error_no_location_for_weather)
+
+    /** P2 동의와 권한이 있는데 기기의 실제 위치를 받지 못함(E-1, 약 10초 기다린 뒤). 스위치 후에는 쓰이지 않는다. */
+    data object DeviceLocationNotReceived : WeatherError(R.string.weather_error_device_location_not_received)
 
     /** 중계 서버 상한 초과 등으로 줄 수 있는 날씨가 없음 (`unavailable`) */
     data object ServiceUnavailable : WeatherError(R.string.weather_error_service_unavailable)

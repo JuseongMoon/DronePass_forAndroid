@@ -443,7 +443,7 @@ fun MapScreen(
                                 movedFromAppStart = cameraMoves.movedFromAppStart,
                                 origin = cameraMoves.settledOrigin,
                             )
-                            // 화면 날씨·일출/일몰은 지도 중심 기준이다(D-117).
+                            // 화면 날씨·일출/일몰은 지도 위치 기준이다(D-117).
                             weatherViewModel.onMapCenterSettled()
                             // iOS removeOverlaysOutsideViewport(buffer=0.2) 매핑:
                             // viewport 밖 폴리곤 가시성만 토글해 그리기 비용을 줄인다.

@@ -527,7 +527,8 @@ class StringResourceCoverageTest {
         assertEquals("KP 지수 모니터링", stringResourceValue("values/strings.xml", "app_info_feature_kp_index_title"))
         assertEquals("GPS 정확도에 영향을 주는 지자기 활동 지수", stringResourceValue("values/strings.xml", "app_info_feature_kp_index_desc"))
         assertEquals("일출/일몰 정보 및 알림", stringResourceValue("values/strings.xml", "app_info_feature_sunrise_sunset_title"))
-        assertEquals("현재 위치의 일출/일몰 시간과 알림", stringResourceValue("values/strings.xml", "app_info_feature_sunrise_sunset_desc"))
+        // D-119 4-5 2: 스위치 전·후 모두 사실인 문구.
+        assertEquals("지도에서 보는 곳이나 기기의 실제 위치를 기준으로 한 일출/일몰 시간과 알림", stringResourceValue("values/strings.xml", "app_info_feature_sunrise_sunset_desc"))
         assertEquals("반경 기반 도형 생성 및 관리", stringResourceValue("values/strings.xml", "app_info_feature_shape_management_title"))
         assertEquals("반경을 지정한 원형 비행 구역 생성/편집", stringResourceValue("values/strings.xml", "app_info_feature_shape_management_desc"))
         assertEquals("도형 복제 및 정렬 기능", stringResourceValue("values/strings.xml", "app_info_feature_shape_duplicate_title"))
@@ -570,7 +571,7 @@ class StringResourceCoverageTest {
         assertEquals("KP Index Monitoring", stringResourceValue("values-en/strings.xml", "app_info_feature_kp_index_title"))
         assertEquals("Geomagnetic activity index affecting GPS accuracy", stringResourceValue("values-en/strings.xml", "app_info_feature_kp_index_desc"))
         assertEquals("Sunrise/Sunset Info and Notifications", stringResourceValue("values-en/strings.xml", "app_info_feature_sunrise_sunset_title"))
-        assertEquals("Sunrise/sunset times and notifications for current location", stringResourceValue("values-en/strings.xml", "app_info_feature_sunrise_sunset_desc"))
+        assertEquals("Sunrise/sunset times and notifications for the area you’re viewing on the map or your device’s actual location", stringResourceValue("values-en/strings.xml", "app_info_feature_sunrise_sunset_desc"))
         assertEquals("Radius-Based Shape Creation and Management", stringResourceValue("values-en/strings.xml", "app_info_feature_shape_management_title"))
         assertEquals("Create/edit radius-based circles", stringResourceValue("values-en/strings.xml", "app_info_feature_shape_management_desc"))
         assertEquals("Shape Duplication and Alignment", stringResourceValue("values-en/strings.xml", "app_info_feature_shape_duplicate_title"))
@@ -1200,7 +1201,7 @@ class StringResourceCoverageTest {
 
     @Test
     fun `weather forecast sheet strings match iOS localizations`() {
-        // 사양 v2 A-8: 지도 중심 기준일 때도 맞도록 제목을 중립화했다(iOS 도 같이 바꾼다).
+        // 사양 v2 A-8: 지도 위치 기준일 때도 맞도록 제목을 중립화했다(iOS 도 같이 바꾼다).
         assertEquals("날씨·일출일몰 정보", stringResourceValue("values/strings.xml", "weather_navigation_title"))
         assertEquals("일출/일몰 정보", stringResourceValue("values/strings.xml", "weather_section_sunrise_sunset"))
         assertEquals("현재 날씨", stringResourceValue("values/strings.xml", "weather_section_current"))

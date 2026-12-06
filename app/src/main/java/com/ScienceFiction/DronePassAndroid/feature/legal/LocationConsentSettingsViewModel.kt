@@ -8,12 +8,16 @@ import com.ScienceFiction.DronePassAndroid.core.location.LocationConsentReposito
 import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsageRecord
 import com.ScienceFiction.DronePassAndroid.core.location.LocationUsageUploader
+import com.ScienceFiction.DronePassAndroid.core.location.MapCenterStore
+import com.ScienceFiction.DronePassAndroid.core.location.SavedAlarmCenter
 import com.ScienceFiction.DronePassAndroid.service.NotificationScheduleRestorer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -24,7 +28,20 @@ class LocationConsentSettingsViewModel @Inject constructor(
     private val consentRepository: LocationConsentRepository,
     private val usageUploader: LocationUsageUploader,
     private val notificationScheduleRestorer: NotificationScheduleRestorer,
+    private val mapCenterStore: MapCenterStore,
 ) : ViewModel() {
+
+    /** 화면이 확인한 OS 위치 권한. 바뀌면 알림 기준에 쓸 저장 위치를 다시 확인한다(권한이 꺼지면 버튼 위치를 쓰지 않는다). */
+    private val permissionChecked = MutableStateFlow<Boolean?>(null)
+
+    fun onLocationPermissionChecked(granted: Boolean) {
+        permissionChecked.value = granted
+    }
+
+    /** 알림 기준으로 쓸, 이용자가 옮겨 저장한 지도 위치(D-119 4-3). 확인 전에는 null. */
+    val savedAlarmCenter: StateFlow<SavedAlarmCenter?> =
+        combine(mapCenterStore.changes, permissionChecked.filterNotNull()) { _, _ -> mapCenterStore.savedAlarmCenter() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val currentLocationAllowed: StateFlow<Boolean> = consentRepository.allowed(LocationPurpose.CURRENT_LOCATION)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)

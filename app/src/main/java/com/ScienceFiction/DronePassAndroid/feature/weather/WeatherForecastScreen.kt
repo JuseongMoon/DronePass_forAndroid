@@ -188,7 +188,7 @@ private fun WeatherForecastBody(
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 날씨·일출/일몰의 기준(현재 위치 / 지도 중심)을 맨 위에 밝힌다.
+        // 날씨·일출/일몰의 기준(기기의 실제 위치 / 지도에서 보는 곳)을 맨 위에 밝힌다.
         if (locationBasis != null) {
             item {
                 WeatherLocationBasisLabel(locationBasis)
@@ -407,7 +407,7 @@ fun WeatherSheetHeader(
     }
 }
 
-/** "현재 위치 기준" / "지도 중심 기준" 표시. */
+/** 기준 라벨(D-119 4-3): "기준: 지도에서 보는 곳" / "기준: 기기의 실제 위치 · 지도를 옮겨도 바뀌지 않음". */
 @Composable
 internal fun WeatherLocationBasisLabel(basis: WeatherLocationBasis, modifier: Modifier = Modifier) {
     Row(

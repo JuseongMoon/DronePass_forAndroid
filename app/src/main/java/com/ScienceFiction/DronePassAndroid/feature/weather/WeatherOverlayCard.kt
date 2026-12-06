@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -53,6 +54,9 @@ internal val WeatherOverlayCardTextSize = 16.sp
 internal val WeatherOverlayCardBasisTextSize = 10.sp
 internal val WeatherOverlayCardBasisIconSize = 11.dp
 internal val WeatherOverlayCardBasisSpacing = 3.dp
+// 확정 라벨(D-119)은 한 줄로 두면 카드가 화면 밖으로 넓어져 잘린다. 글자는 그대로 두고 이 폭 안에서 줄을 바꾼다.
+internal val WeatherOverlayCardBasisMaxWidth = 150.dp
+internal val WeatherOverlayCardBasisLineHeight = 12.sp
 
 internal enum class SunEventOverlayIcon {
     Sunset,
@@ -185,6 +189,7 @@ fun WeatherOverlayCard(
             // 기준을 아직 모르면(첫 응답 전·위치 없음) 시트처럼 숨긴다.
             if (basis != null) {
                 Row(
+                    modifier = Modifier.widthIn(max = WeatherOverlayCardBasisMaxWidth),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(WeatherOverlayCardBasisSpacing),
                 ) {
@@ -197,8 +202,8 @@ fun WeatherOverlayCard(
                     Text(
                         text = stringResource(basis.labelRes),
                         fontSize = WeatherOverlayCardBasisTextSize,
+                        lineHeight = WeatherOverlayCardBasisLineHeight,
                         color = IosSecondaryLabel,
-                        maxLines = 1,
                     )
                 }
             }

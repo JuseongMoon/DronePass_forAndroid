@@ -8,7 +8,10 @@ import androidx.datastore.preferences.core.edit
 import com.ScienceFiction.DronePassAndroid.core.legal.LOCATION_TERMS_VERSION
 import com.ScienceFiction.DronePassAndroid.domain.model.Coordinate
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -59,8 +62,11 @@ enum class MapCenterOrigin {
     LOCATION_BUTTON,
 }
 
-/** 화면 날씨의 지도 중심 기준과 그 출처. */
+/** 화면 날씨의 지도 위치 기준과 그 출처. */
 data class MapWeatherBasis(val center: Coordinate, val fromLocationButton: Boolean)
+
+/** 알림 기준으로 쓸 저장된 지도 위치의 상태. */
+enum class SavedAlarmCenter { SAVED, NONE, UNREADABLE }
 
 /** '내 위치' 버튼을 보일 대상. */
 enum class LocationButtonVisibility {
@@ -228,11 +234,24 @@ class MapCenterStore @Inject constructor(
         if (block.isBlocked) liveCenter = null
     }
 
+    /** 지도 위치·동의 값이 바뀔 때마다 알린다(설정의 알림 기준 표시를 다시 고르는 데 쓴다). 읽기 실패도 한 번 알린다. */
+    val changes: Flow<Unit> = dataStore.data.map { }.catch { emit(Unit) }
+
+    /**
+     * 설정의 알림 기준 표시용(D-119 4-3): 알림 기준으로 쓸, 이용자가 옮겨 저장한 지도 위치가 있는지.
+     * 설정을 읽지 못했으면 [SavedAlarmCenter.UNREADABLE] 이다(이때는 지도를 옮기라고 안내하지 않는다).
+     */
+    suspend fun savedAlarmCenter(): SavedAlarmCenter = when {
+        alarmBasisCenter() != null -> SavedAlarmCenter.SAVED
+        block.isBlocked -> SavedAlarmCenter.UNREADABLE
+        else -> SavedAlarmCenter.NONE
+    }
+
     /** 앱을 열면 보이는 첫 지도 위치(P1 동의와 관계없음). 없거나 막혔으면 null. */
     suspend fun lastViewedCenter(): Coordinate? = alarmBasisCenter()
 
     /**
-     * 일출·일몰 알림의 지도 중심 기준. 이용자가 옮겨 새 키에 저장한 중심만 쓰고, 지금 화면의 중심이나 앱이 정한
+     * 일출·일몰 알림의 지도 위치 기준. 이용자가 옮겨 새 키에 저장한 중심만 쓰고, 지금 화면의 중심이나 앱이 정한
      * 시작 위치는 쓰지 않는다. 막혔으면 null.
      */
     suspend fun alarmBasisCenter(): Coordinate? {
@@ -241,7 +260,7 @@ class MapCenterStore @Inject constructor(
     }
 
     /**
-     * 화면 날씨·일출/일몰의 지도 중심 기준: 지금 보고 있는 지도 중심 → 마지막으로 저장한 중심 → 광화문.
+     * 화면 날씨·일출/일몰의 지도 위치 기준: 지금 보고 있는 지도 중심 → 마지막으로 저장한 중심 → 광화문.
      * 막혔거나 설정을 읽지 못하면 null(쓸 위치가 없음).
      */
     suspend fun weatherBasisCenter(): Coordinate? = weatherBasis()?.center

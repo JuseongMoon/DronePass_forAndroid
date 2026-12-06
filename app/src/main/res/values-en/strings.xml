@@ -594,7 +594,7 @@
     <string name="app_info_feature_kp_index_title">KP Index Monitoring</string>
     <string name="app_info_feature_kp_index_desc">Geomagnetic activity index affecting GPS accuracy</string>
     <string name="app_info_feature_sunrise_sunset_title">Sunrise/Sunset Info and Notifications</string>
-    <string name="app_info_feature_sunrise_sunset_desc">Sunrise/sunset times and notifications for current location</string>
+    <string name="app_info_feature_sunrise_sunset_desc">Sunrise/sunset times and notifications for the area you’re viewing on the map or your device’s actual location</string>
     <string name="app_info_feature_shape_management_title">Radius-Based Shape Creation and Management</string>
     <string name="app_info_feature_shape_management_desc">Create/edit radius-based circles</string>
     <string name="app_info_feature_shape_duplicate_title">Shape Duplication and Alignment</string>
@@ -763,7 +763,7 @@
     <string name="weather_error_location_permission">Location permission is required</string>
     <string name="weather_error_location_unavailable">Unable to get location</string>
     <string name="settings_sun_alarm_pending_notice">You may not receive sunrise/sunset alerts until new ones are scheduled. Previously scheduled alerts may still arrive.</string>
-    <string name="weather_error_no_location_for_weather">There’s no location to use for weather right now.</string>
+    <string name="weather_error_no_location_for_weather">There’s no location to use for weather.</string>
 
     <string name="kp_navigation_title">KP Index Forecast</string>
     <string name="kp_section_current">Current KP Index</string>
@@ -911,14 +911,11 @@
     <string name="location_consent_view_terms">View Location-Based Service Terms</string>
     <string name="location_consent_agree">Agree and Continue</string>
     <string name="location_consent_decline">Don\'t Agree</string>
-    <string name="location_current_location_button">Current location</string>
-    <string name="weather_basis_map_center">Based on map center</string>
+    <string name="location_current_location_button">My Location</string>
+    <string name="weather_basis_map_center">Based on: the area you’re viewing on the map</string>
     <string name="settings_section_location">Location Data</string>
     <string name="settings_location_withdraw">Withdraw</string>
     <string name="settings_location_os_hint">You can also turn off location permission in your device settings.</string>
-    <!-- D-113: fixed descriptions under the two Settings switches (approved copy, do not edit) -->
-    <string name="settings_location_desc_map">When on, your current location is shown on the map, and the map moves to it when you open the app. When off, it isn’t shown.\nIn this version, while this is on, weather and sunrise/sunset for the area you’re viewing on the map aren’t shown and sunrise/sunset alerts for that area aren’t scheduled, even if location access is off on your device. This continues after you turn it off until the app restarts.</string>
-    <string name="settings_location_desc_weather">When on, weather and sunrise/sunset are shown for your device’s current location, and sunrise/sunset alerts are scheduled for it.\nWhen off, or when location access is off on your device, your current location isn’t used, and weather and sunrise/sunset are shown for the area you’re viewing on the map. In this version, they aren’t shown while ‘Show my current location on the map’ is on. Sunrise/sunset alerts may not arrive until new ones are scheduled.</string>
     <string name="settings_location_open_settings">Open Settings</string>
     <string name="settings_location_history">Location Usage History</string>
     <string name="settings_location_history_empty">No records in the last 6 months.</string>
@@ -957,8 +954,7 @@
     <string name="terms_notice_view_terms">View Terms of Service</string>
     <string name="terms_notice_view_privacy">View Privacy Policy</string>
     <string name="location_consent_body_transfer">To get weather, your location rounded to about 1 km is sent to Apple Weather (WeatherKit) through the Company’s server, and if sunrise/sunset alerts are on, alert times are recalculated from your last location even when the app is closed.</string>
-    <!-- D-118 temporary string (wording not final). Do not use the words "current location". -->
-    <string name="weather_basis_device_location">Based on the device\'s actual location</string>
+    <string name="weather_basis_device_location">Based on: your device’s actual location · doesn’t change when you move the map</string>
     <string name="location_usage_recipient_none">None</string>
     <string name="location_usage_recipient_weatherkit">Apple (WeatherKit) via the Company’s server</string>
     <string name="location_usage_install_id">Installation ID</string>
@@ -993,10 +989,21 @@
     <string name="subscription_mail_unavailable">Couldn\'t open a mail app. Please email support@sciencefiction.co.kr.</string>
     <string name="business_info_hosting_label">Hosting Providers</string>
     <string name="terms_notice_item_refund">• Full refund within 7 days of a payment or renewal; after that, refund for the remaining period on cancellation (no penalty)</string>
-    <string name="settings_location_withdraw_message_map">Withdraw consent to show your current location on the map? We’ll turn off the display of your current location and delete this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
-    <string name="settings_location_withdraw_message_weather">Withdraw consent to weather and sunrise/sunset for your current location? Weather and sunrise/sunset may switch to the map center or not appear. You may not receive sunrise/sunset alerts until new ones are scheduled. We’ll delete your location saved for this feature and this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
+    <string name="settings_location_withdraw_message_map">Withdraw consent to show your current location on the map? We’ll turn off the display of your device’s actual location and the My Location button, and delete the location saved by moving the map with the button and this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
+    <string name="settings_location_withdraw_message_weather">Withdraw consent to weather and sunrise/sunset for your current location? %1$s You may not receive sunrise/sunset alerts until new ones are scheduled. The My Location button will disappear, and we’ll delete your device location saved for this feature (including the location saved by moving the map with the My Location button) and this feature’s entries from Location Usage History in the app. If the app has ever confirmed that usage history was uploaded to the Company’s server, we’ll also request deletion of this feature’s records there.</string>
     <string name="location_usage_request_contact">For location data requests (access, correction, withdrawal): support@sciencefiction.co.kr</string>
-    <!-- D-118 temporary strings (wording not final): basis of sunrise/sunset alerts in Settings -->
-    <string name="settings_sun_alarm_basis_device">Alert basis: the device\'s actual location</string>
-    <string name="settings_sun_alarm_basis_map">Alert basis: where you moved the map</string>
+    <string name="settings_sun_alarm_basis_device">Alerts based on: your device’s actual location</string>
+    <string name="settings_sun_alarm_basis_map">Alerts based on: the last place you moved the map to</string>
+    <!-- D-119: 3.6.8 확정 문구(v2). 글자를 바꾸지 않는다. -->
+    <string name="settings_location_desc_map_switch_off">When on, your device’s actual location (current location) is shown as a dot on the map. The app doesn’t move the map or follow your location on its own. When off, it isn’t shown. The My Location button appears only when ‘Weather, sunrise/sunset information and alerts for my current location’ is also on and location access is allowed on your device, and tapping it moves the map to your device’s actual location once.\nWhen you move the map (including with the My Location button), that area is saved on your device as the starting point for the next time you open the app. Regardless of this setting, what on-screen weather, sunrise/sunset, and sunrise/sunset alerts are based on follows the description of ‘Weather, sunrise/sunset information and alerts for my current location’.</string>
+    <string name="settings_location_desc_weather_switch_off">When this is on and location access is allowed on your device, on-screen weather and sunrise/sunset are shown for your device’s actual location (current location), and sunrise/sunset alerts are scheduled for it. Moving the map doesn’t change this.\nWhen off, or when location access is off on your device, on-screen weather and sunrise/sunset are based on the area you’re viewing on the map, and sunrise/sunset alerts on the last place you moved the map to. If no such place is saved, alerts aren’t scheduled, and after the basis changes, they may not arrive until new ones are scheduled.\nWhen this is off, or location access is off, the My Location button isn’t shown. Turning this off deletes the location saved by moving the map with the button. While only location access is off, that location isn’t deleted, but it isn’t used as the starting point or for alerts; it’s used again once access is allowed.</string>
+    <string name="settings_location_desc_map_switch_on">When on, your device’s actual location (current location) is shown as a dot on the map. The app doesn’t move the map or follow your location on its own. When off, it isn’t shown. The My Location button appears only when ‘Weather, sunrise/sunset information and alerts for my current location’ is also on and location access is allowed on your device, because the place you move the map to with it becomes the basis for weather and sunrise/sunset, which uses your device’s actual location for weather lookups.\nRegardless of this setting, on-screen weather and sunrise/sunset are based on the area you’re viewing on the map. When you move the map, that area becomes the new basis and is saved on your device as the starting point for the next time you open the app. If you move it with the My Location button, your device’s location at that moment becomes the basis and is saved the same way. Sunrise/sunset alerts follow the description of ‘Weather, sunrise/sunset information and alerts for my current location’.</string>
+    <string name="settings_location_desc_weather_switch_on">When this is on and location access is allowed on your device, sunrise/sunset alerts are scheduled for your device’s actual location (current location). On-screen weather and sunrise/sunset are based on the area you’re viewing on the map regardless of this setting.\nWhen off, or when location access is off on your device, sunrise/sunset alerts are scheduled for the last place you moved the map to. If no such place is saved, alerts aren’t scheduled, and after the basis changes, they may not arrive until new ones are scheduled.\nWhen this is off, or location access is off, the My Location button isn’t shown. Turning this off deletes the location saved by moving the map with the button. While only location access is off, that location isn’t deleted, but it isn’t used as the starting point or for alerts; it’s used again once access is allowed.</string>
+    <string name="settings_sun_alarm_basis_map_none_saved">Alerts based on: the last place you moved the map to · none saved yet, so none are scheduled</string>
+    <string name="settings_location_withdraw_weather_change_switch_off">On-screen weather and sunrise/sunset will switch to the area you’re viewing on the map, and sunrise/sunset alerts to the last place you moved the map to.</string>
+    <string name="settings_location_withdraw_weather_change_switch_on">Sunrise/sunset alerts will switch to the last place you moved the map to.</string>
+    <string name="settings_sun_alarm_no_saved_center_notice">Move the map by hand or to a saved shape, and we’ll try to get new times for that location and schedule alerts.</string>
+    <string name="weather_error_device_location_not_received">Weather can’t be shown yet because we haven’t received your device’s actual location.</string>
+    <string name="notification_sun_basis_device">(based on your device’s actual location)</string>
+    <string name="notification_sun_basis_map">(based on the last place you moved the map to)</string>
 </resources>

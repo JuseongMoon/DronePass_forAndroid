@@ -1,7 +1,6 @@
 package com.ScienceFiction.DronePassAndroid.feature.settings
 import com.ScienceFiction.DronePassAndroid.core.location.hasLocationPermission
-import com.ScienceFiction.DronePassAndroid.service.SunAlarmBasis
-import com.ScienceFiction.DronePassAndroid.service.sunAlarmBasisFor
+import com.ScienceFiction.DronePassAndroid.subscription.RemoteFeatureFlags
 import com.ScienceFiction.DronePassAndroid.subscription.restoreResultMessageRes
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -224,6 +223,12 @@ private fun SettingsMainContent(
         settingsLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { settingsLifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    LaunchedEffect(locationPermissionGranted) { locationConsentViewModel.onLocationPermissionChecked(locationPermissionGranted) }
+    val savedAlarmCenter by locationConsentViewModel.savedAlarmCenter.collectAsStateWithLifecycle()
+    // 원격 스위치(features.p2ScreenMapBasis.enabled) 한 값으로 A본·B본을 고른다(D-119 4-2).
+    val p2ScreenMapBasisEnabled by RemoteFeatureFlags.p2ScreenMapBasisEnabled.collectAsStateWithLifecycle()
+    val locationCopy = locationCopyFor(p2ScreenMapBasisEnabled)
+    val sunAlarmBasisLabel = sunAlarmBasisLabelFor(weatherAndSunConsent, locationPermissionGranted, savedAlarmCenter)
     val locationUsageRecords by locationConsentViewModel.usageRecords.collectAsStateWithLifecycle()
     val locationInstallId by locationConsentViewModel.installId.collectAsStateWithLifecycle()
     var locationPurposeToWithdraw by remember { mutableStateOf<LocationPurpose?>(null) }
@@ -387,14 +392,12 @@ private fun SettingsMainContent(
 
             // ===== 4. 알림 =====
             // 3.6.7: 기준이 바뀌거나 업데이트한 뒤에는 새로 예약될 때까지 일출·일몰 알림이 빠질 수 있다.
-            // 상태를 나누지 않고 일출·일몰 알림이 하나라도 켜져 있으면 항상 알린다.
+            // 일출·일몰 알림이 하나라도 켜져 있으면 공통 문장을 늘 보이고, 저장된 중심이 없으면 그 앞 문장을 더한다(D-119 4-4 B).
+            val sunAlarmNotice = sunAlarmNoticeRes(sunriseAlarmEnabled || sunsetAlarmEnabled, sunAlarmBasisLabel)
+                .map { stringResource(it) }
             InsetGroupedSection(
                 header = stringResource(R.string.settings_section_notifications),
-                footer = if (sunriseAlarmEnabled || sunsetAlarmEnabled) {
-                    stringResource(R.string.settings_sun_alarm_pending_notice)
-                } else {
-                    null
-                },
+                footer = sunAlarmNotice.takeIf { it.isNotEmpty() }?.joinToString(" "),
             ) {
                     // POST_NOTIFICATIONS (Android 13+) + SCHEDULE_EXACT_ALARM (Android 12+)
                     // 권한이 없을 때만 섹션 첫 행에 안내를 표시한다.
@@ -419,19 +422,9 @@ private fun SettingsMainContent(
                         checked = sunsetAlarmEnabled,
                         onCheckedChange = { settingsViewModel.toggleSunsetAlarm(it) },
                     )
-                    // 일출·일몰 알림의 기준(D-118 가안, regulatory 5절): P2 동의와 권한이 있으면 기기의 실제 위치,
-                    // 아니면 마지막으로 옮긴 지도 위치. 알림 복구 담당과 같은 규칙(sunAlarmBasisFor)으로 고른다.
-                    SubscriptionCaptionRow(
-                        stringResource(
-                            if (sunAlarmBasisFor(weatherAndSunConsent, locationPermissionGranted, mapCenterAvailable = true) ==
-                                SunAlarmBasis.DEVICE
-                            ) {
-                                R.string.settings_sun_alarm_basis_device
-                            } else {
-                                R.string.settings_sun_alarm_basis_map
-                            },
-                        ),
-                    )
+                    // 일출·일몰 알림의 기준(D-119 4-3 라벨): P2 동의와 권한이 있으면 기기의 실제 위치,
+                    // 아니면 마지막으로 지도를 옮긴 곳(저장된 곳이 없으면 예약되지 않음). 알림 복구 담당과 같은 규칙으로 고른다.
+                    sunAlarmBasisLabel?.let { SubscriptionCaptionRow(stringResource(it.labelRes)) }
             }
 
             // ===== 5. 지도 표시 =====
@@ -479,8 +472,8 @@ private fun SettingsMainContent(
                         }
                     },
                 )
-                // 켜고 끄면 달라지는 점(D-113). 상태와 관계없이 늘 같은 문장을 보조 글자로만 보여 준다.
-                SubscriptionCaptionRow(stringResource(R.string.settings_location_desc_map))
+                // 켜고 끄면 달라지는 점(D-119 4-2). 동의 상태와 관계없이 스위치 값으로 고른 한 본을 보조 글자로만 보여 준다.
+                SubscriptionCaptionRow(stringResource(locationCopy.mapDescription))
                 InsetGroupedDivider()
                 InsetGroupedToggleRow(
                     title = stringResource(R.string.location_consent_item_weather),
@@ -493,7 +486,7 @@ private fun SettingsMainContent(
                         }
                     },
                 )
-                SubscriptionCaptionRow(stringResource(R.string.settings_location_desc_weather))
+                SubscriptionCaptionRow(stringResource(locationCopy.weatherDescription))
                 InsetGroupedDivider()
                 InsetGroupedRow(
                     title = stringResource(R.string.settings_location_history),
@@ -800,12 +793,14 @@ private fun SettingsMainContent(
             onDismissRequest = { locationPurposeToWithdraw = null },
             text = {
                 Text(
-                    stringResource(
-                        when (purpose) {
-                            LocationPurpose.CURRENT_LOCATION -> R.string.settings_location_withdraw_message_map
-                            LocationPurpose.WEATHER_AND_SUN -> R.string.settings_location_withdraw_message_weather
-                        },
-                    ),
+                    when (purpose) {
+                        LocationPurpose.CURRENT_LOCATION -> stringResource(R.string.settings_location_withdraw_message_map)
+                        // {바뀌는 것}은 설정 설명과 같은 스위치 값으로 고른다(D-119 4-4 A-2).
+                        LocationPurpose.WEATHER_AND_SUN -> stringResource(
+                            R.string.settings_location_withdraw_message_weather,
+                            stringResource(locationCopy.weatherWithdrawChange),
+                        )
+                    },
                 )
             },
             confirmButton = {

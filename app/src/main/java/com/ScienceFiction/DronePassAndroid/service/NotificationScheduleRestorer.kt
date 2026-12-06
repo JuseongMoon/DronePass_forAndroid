@@ -230,7 +230,7 @@ class NotificationScheduleRestorer @Inject constructor(
      * 3.6.8(D-117): 화면 날씨는 늘 지도 중심이라 화면 응답으로는 내 위치 기준 알림을 다시 예약하지 않는다.
      * 그래서 앱이 앞에 올 때·동의나 권한이 바뀔 때·알림을 켤 때 이 함수로 따로 받는다.
      *
-     * @param deviceOnly true 면 기준이 내 위치일 때만 한다(지도 중심 기준은 화면 응답이 예약한다).
+     * @param deviceOnly true 면 기준이 내 위치일 때만 한다(지도 위치 기준은 화면 응답이 예약한다).
      */
     suspend fun refreshSunAlarms(reason: String, deviceOnly: Boolean = false) {
         if (deviceOnly) {
