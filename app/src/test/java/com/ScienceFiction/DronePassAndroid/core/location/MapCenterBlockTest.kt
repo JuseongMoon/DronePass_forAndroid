@@ -484,6 +484,29 @@ class MapCenterBlockTest {
         }
     }
 
+    @Test
+    fun `a hand move onto the app start point discards the button center without storing the start point`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val consent = LocationConsentRepository(dataStore)
+        consent.submitConsent(setOf(LocationPurpose.CURRENT_LOCATION, LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        val store = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { true })
+        store.onMapCenterChanged(other, origin = MapCenterOrigin.LOCATION_BUTTON)
+
+        // 앱이 카메라를 시작 위치에 둔 것(이용자가 옮기지 않음)은 버튼 위치를 지우지 않는다.
+        store.onMapCenterChanged(MapFallbackCenter, movedFromAppStart = false)
+        assertEquals(other.latitude, dataStore.data.first()[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE]!!, 0.0)
+
+        // 손으로 광화문 그 점에 옮기면: 시작 위치로는 저장하지 않고, 버튼 위치는 지운다.
+        store.onMapCenterChanged(MapFallbackCenter, movedFromAppStart = true, origin = MapCenterOrigin.USER)
+        val stored = dataStore.data.first()
+        assertNull(stored[LocationConsentKeys.BUTTON_MAP_CENTER_LATITUDE])
+        assertNull(stored[LocationConsentKeys.BUTTON_MAP_CENTER_LONGITUDE])
+        assertNull(stored[LocationConsentKeys.MAP_CENTER_LATITUDE])
+        val next = MapCenterStore(dataStore, MapCenterBlock(), LocationPermissionStatus { true })
+        assertNull(next.lastViewedCenter())
+        assertEquals(MapWeatherBasis(MapFallbackCenter, fromLocationButton = false), next.weatherBasis())
+    }
+
     /**
      * 시나리오 5-5(regulatory 4-2): 같은 실행 중 권한을 다시 허용해도 카메라를 옮기지 않고, 화면 기준을 버튼 값으로 바꾸지
      * 않는다(보이는 중심 그대로). 버튼 값은 다음 실행의 시작 위치와 알림 기준으로만 돌아온다.

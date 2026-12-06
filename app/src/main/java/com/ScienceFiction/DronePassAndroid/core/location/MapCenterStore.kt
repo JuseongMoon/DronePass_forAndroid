@@ -190,7 +190,20 @@ class MapCenterStore @Inject constructor(
         // 쓸 수 없는 버튼 출처 중심(가1안에서 P1·P2가 없을 때 등)은 저장하지 않는다.
         if (origin == MapCenterOrigin.LOCATION_BUTTON && !isLocationButtonCenterUsable(current)) return
         // 앱이 정한 시작 위치는 화면에만 쓴다. 지도 여백이 바뀌면 중심이 조금 밀리므로 값 비교만으로는 부족하다.
-        if (!movedFromAppStart || isAppStartCenter(center)) return
+        if (!movedFromAppStart) return
+        if (isAppStartCenter(center)) {
+            // 손·도형으로 광화문 그 점에 옮긴 경우: 시작 위치로는 저장하지 않지만, 이용자가 옮긴 순간 버튼 위치는
+            // 목적을 다했으므로 지운다(regulatory 4-6, 예외 없음).
+            if (origin == MapCenterOrigin.USER) {
+                try {
+                    dataStore.edit { preferences -> if (!block.isBlocked) preferences.removeLocationButtonCenter() }
+                } catch (e: IOException) {
+                    blockForUnreadableSettings()
+                    throw e
+                }
+            }
+            return
+        }
         try {
             dataStore.edit { preferences ->
                 if (block.isBlocked) return@edit
