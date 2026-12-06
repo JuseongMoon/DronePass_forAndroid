@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ScienceFiction.DronePassAndroid.R
 import com.ScienceFiction.DronePassAndroid.domain.model.CurrentWeatherData
+import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherLocationBasis
 import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherOverlayCard
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -146,6 +147,7 @@ fun MapFloatingButtons(
     sunriseTimes: List<String> = sunrise?.let(::listOf) ?: emptyList(),
     sunsetTimes: List<String> = sunset?.let(::listOf) ?: emptyList(),
     weatherUtcOffsetSeconds: Int? = null,
+    weatherBasis: WeatherLocationBasis? = null,
     onWeatherClick: () -> Unit = {},
     isTabletLayout: Boolean = false,
     naverMap: NaverMap? = null,
@@ -276,6 +278,7 @@ fun MapFloatingButtons(
                         sunsetTimes = sunsetTimes,
                         onClick = onWeatherClick,
                         utcOffsetSeconds = weatherUtcOffsetSeconds,
+                        basis = weatherBasis,
                     )
                 }
             }

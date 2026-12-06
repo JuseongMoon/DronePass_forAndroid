@@ -1,5 +1,6 @@
 package com.ScienceFiction.DronePassAndroid.feature.weather
 
+import com.ScienceFiction.DronePassAndroid.ui.theme.IosSecondaryLabel
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,6 +25,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +50,9 @@ internal val WeatherOverlayCardRowSpacing = 8.dp
 // iOS .system(size: 21, weight: .semibold) 글리프는 Material 21dp 아이콘보다 커서 24dp 로 맞춘다.
 internal val WeatherOverlayCardIconSize = 24.dp
 internal val WeatherOverlayCardTextSize = 16.sp
+internal val WeatherOverlayCardBasisTextSize = 10.sp
+internal val WeatherOverlayCardBasisIconSize = 11.dp
+internal val WeatherOverlayCardBasisSpacing = 3.dp
 
 internal enum class SunEventOverlayIcon {
     Sunset,
@@ -88,6 +95,7 @@ fun WeatherOverlayCard(
     sunriseTimes: List<String> = sunrise?.let(::listOf) ?: emptyList(),
     sunsetTimes: List<String> = sunset?.let(::listOf) ?: emptyList(),
     utcOffsetSeconds: Int? = null,
+    basis: WeatherLocationBasis? = null,
 ) {
     val now = rememberSunEventNow(utcOffsetSeconds)
     val sunEvent = nextSunEvent(
@@ -171,6 +179,28 @@ fun WeatherOverlayCard(
                     fontWeight = FontWeight.Bold,
                     color = SunEventColor,
                 )
+            }
+
+            // 기준 라벨: 값 바로 아래에 두고, 날씨 시트와 같은 기준 값으로 표시한다(값과 라벨이 늘 같게).
+            // 기준을 아직 모르면(첫 응답 전·위치 없음) 시트처럼 숨긴다.
+            if (basis != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(WeatherOverlayCardBasisSpacing),
+                ) {
+                    Icon(
+                        imageVector = if (basis == WeatherLocationBasis.DEVICE) Icons.Default.MyLocation else Icons.Default.Map,
+                        contentDescription = null,
+                        tint = IosSecondaryLabel,
+                        modifier = Modifier.size(WeatherOverlayCardBasisIconSize),
+                    )
+                    Text(
+                        text = stringResource(basis.labelRes),
+                        fontSize = WeatherOverlayCardBasisTextSize,
+                        color = IosSecondaryLabel,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

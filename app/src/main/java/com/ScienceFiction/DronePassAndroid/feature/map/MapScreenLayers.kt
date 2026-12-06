@@ -260,6 +260,7 @@ internal fun MapFloatingControls(
     val currentKp by kpViewModel.currentKp.collectAsStateWithLifecycle()
     val kpLevel by kpViewModel.kpLevel.collectAsStateWithLifecycle()
     val weatherData by weatherViewModel.weatherData.collectAsStateWithLifecycle()
+    val weatherBasis by weatherViewModel.locationBasis.collectAsStateWithLifecycle()
     val windowSize = currentWindowSizeDp()
     val isTabletLayout = windowSize.width >= MapTabletBreakpointDp.dp
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -314,6 +315,7 @@ internal fun MapFloatingControls(
             sunriseTimes = weatherData?.sunriseTimes.orEmpty(),
             sunsetTimes = weatherData?.sunsetTimes.orEmpty(),
             weatherUtcOffsetSeconds = weatherData?.utcOffsetSeconds,
+            weatherBasis = weatherBasis,
             onWeatherClick = onShowWeather,
             isTabletLayout = isTabletLayout,
             naverMap = naverMap,
