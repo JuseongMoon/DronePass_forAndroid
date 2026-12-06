@@ -42,6 +42,7 @@ class D119LocationCopyTest {
         "location_current_location_button" to ("내 위치" to "My Location"),
         "notification_sun_basis_device" to ("(기기의 실제 위치 기준)" to "(based on your device’s actual location)"),
         "notification_sun_basis_map" to ("(마지막으로 지도를 옮긴 곳 기준)" to "(based on the last place you moved the map to)"),
+        "weather_error_load_failed" to ("날씨를 불러오지 못했습니다." to "We couldn’t load the weather."),
     )
 
     private val resRoot: File = listOf("src/main/res", "app/src/main/res")
@@ -165,5 +166,17 @@ class D119LocationCopyTest {
         val source = File(resRoot.parentFile, "java/com/ScienceFiction/DronePassAndroid/feature/weather/WeatherViewModel.kt").readText()
         val branch = source.substringAfter("WeatherLocationSource.UNAVAILABLE -> {").substringBefore("return")
         assertTrue(branch.contains("failWeatherLocation(WeatherError.DeviceLocationNotReceived)"))
+    }
+
+    @Test
+    fun `map card shows the basis as an icon that TalkBack reads with the label text`() {
+        val card = File(resRoot.parentFile, "java/com/ScienceFiction/DronePassAndroid/feature/weather/WeatherOverlayCard.kt").readText()
+        val basisBlock = card.substringAfter("if (basis != null) {").substringBefore("\n            }\n")
+        assertTrue(basisBlock.contains("contentDescription = stringResource(basis.labelRes)"))
+        assertTrue(!basisBlock.contains("Text("))
+        assertEquals(1, Regex("""basis\.labelRes""").findAll(card).count())
+        // 날씨 시트는 글자 라벨을 유지한다.
+        val sheet = File(resRoot.parentFile, "java/com/ScienceFiction/DronePassAndroid/feature/weather/WeatherForecastScreen.kt").readText()
+        assertTrue(sheet.contains("text = stringResource(basis.labelRes)"))
     }
 }

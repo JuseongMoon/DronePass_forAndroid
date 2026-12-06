@@ -500,20 +500,11 @@ sealed class WeatherError(
     /** App Check 검증 실패 (`permission-denied`) — 비공식 빌드나 오래된 앱 */
     data object AppVerification : WeatherError(R.string.weather_error_app_verification)
 
-    /** 날씨 호출 실패 (네트워크 오류 등) */
-    data class LoadFailed(
-        val detail: String?,
-    ) : WeatherError(
-        messageRes = if (detail == null) {
-            R.string.weather_error_load_failed
-        } else {
-            R.string.weather_error_load_failed_detail
-        },
-        formatArg = detail,
-    )
-
-    /** 분류 불가 — 마지막 폴백 */
-    data object Unknown : WeatherError(R.string.weather_error_unknown)
+    /**
+     * 날씨 조회 실패(E-2): 지금 기준의 조회가 실패했고 더 구체적인 원인을 확인하지 못했다(네트워크 오류 등).
+     * 예외 메시지는 화면에 붙이지 않는다. 이전 기준의 늦은 실패는 [WeatherViewModel] 이 버린다.
+     */
+    data object LoadFailed : WeatherError(R.string.weather_error_load_failed)
 }
 
 internal fun resolveWeatherLoadError(cause: Throwable): WeatherError = when (
@@ -521,5 +512,5 @@ internal fun resolveWeatherLoadError(cause: Throwable): WeatherError = when (
 ) {
     WeatherServiceFailure.UNAVAILABLE -> WeatherError.ServiceUnavailable
     WeatherServiceFailure.APP_VERIFICATION -> WeatherError.AppVerification
-    else -> WeatherError.LoadFailed(cause.localizedMessage)
+    else -> WeatherError.LoadFailed
 }

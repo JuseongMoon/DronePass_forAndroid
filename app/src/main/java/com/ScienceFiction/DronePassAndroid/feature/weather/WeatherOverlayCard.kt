@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -52,11 +51,11 @@ internal val WeatherOverlayCardRowSpacing = 8.dp
 internal val WeatherOverlayCardIconSize = 24.dp
 internal val WeatherOverlayCardTextSize = 16.sp
 internal val WeatherOverlayCardBasisTextSize = 10.sp
-internal val WeatherOverlayCardBasisIconSize = 11.dp
-internal val WeatherOverlayCardBasisSpacing = 3.dp
-// 확정 라벨(D-119)은 한 줄로 두면 카드가 화면 밖으로 넓어져 잘린다. 글자는 그대로 두고 이 폭 안에서 줄을 바꾼다.
-internal val WeatherOverlayCardBasisMaxWidth = 150.dp
-internal val WeatherOverlayCardBasisLineHeight = 12.sp
+internal val WeatherOverlayCardBasisIconSize = 16.dp
+
+/** 지도 카드의 기준 아이콘: 기기의 실제 위치 / 지도에서 보는 곳. */
+internal fun weatherOverlayBasisIcon(basis: WeatherLocationBasis) =
+    if (basis == WeatherLocationBasis.DEVICE) Icons.Default.MyLocation else Icons.Default.Map
 
 internal enum class SunEventOverlayIcon {
     Sunset,
@@ -185,27 +184,16 @@ fun WeatherOverlayCard(
                 )
             }
 
-            // 기준 라벨: 값 바로 아래에 두고, 날씨 시트와 같은 기준 값으로 표시한다(값과 라벨이 늘 같게).
-            // 기준을 아직 모르면(첫 응답 전·위치 없음) 시트처럼 숨긴다.
+            // 기준 표시(D-119 4-3): 지도 카드는 지도·기기를 나누는 아이콘 두 가지만 두고, TalkBack 은 날씨 시트의
+            // 라벨 글자를 그대로 읽는다(카드가 누를 수 있는 Surface 라 설명이 카드 안내에 합쳐진다).
+            // 날씨 값이 없거나 오류가 있으면(basis == null) 시트 라벨처럼 숨긴다.
             if (basis != null) {
-                Row(
-                    modifier = Modifier.widthIn(max = WeatherOverlayCardBasisMaxWidth),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(WeatherOverlayCardBasisSpacing),
-                ) {
-                    Icon(
-                        imageVector = if (basis == WeatherLocationBasis.DEVICE) Icons.Default.MyLocation else Icons.Default.Map,
-                        contentDescription = null,
-                        tint = IosSecondaryLabel,
-                        modifier = Modifier.size(WeatherOverlayCardBasisIconSize),
-                    )
-                    Text(
-                        text = stringResource(basis.labelRes),
-                        fontSize = WeatherOverlayCardBasisTextSize,
-                        lineHeight = WeatherOverlayCardBasisLineHeight,
-                        color = IosSecondaryLabel,
-                    )
-                }
+                Icon(
+                    imageVector = weatherOverlayBasisIcon(basis),
+                    contentDescription = stringResource(basis.labelRes),
+                    tint = IosSecondaryLabel,
+                    modifier = Modifier.size(WeatherOverlayCardBasisIconSize),
+                )
             }
         }
     }

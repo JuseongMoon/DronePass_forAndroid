@@ -420,7 +420,7 @@ class WeatherForecastParityTest {
             WeatherError.AppVerification,
             resolveWeatherLoadError(WeatherServiceException(WeatherServiceFailure.APP_VERIFICATION)),
         )
-        assertTrue(resolveWeatherLoadError(IllegalStateException("offline")) is WeatherError.LoadFailed)
+        assertEquals(WeatherError.LoadFailed, resolveWeatherLoadError(IllegalStateException("offline")))
     }
 
     @Test
@@ -559,22 +559,11 @@ class WeatherForecastParityTest {
     }
 
     @Test
-    fun `weather load failure keeps iOS localized description boundary`() {
-        val noDetail = WeatherError.LoadFailed(null)
-        assertEquals(R.string.weather_error_load_failed, noDetail.messageRes)
-        assertNull(noDetail.formatArg)
-
-        val emptyDetail = WeatherError.LoadFailed("")
-        assertEquals(R.string.weather_error_load_failed_detail, emptyDetail.messageRes)
-        assertEquals("", emptyDetail.formatArg)
-
-        val blankDetail = WeatherError.LoadFailed("   ")
-        assertEquals(R.string.weather_error_load_failed_detail, blankDetail.messageRes)
-        assertEquals("   ", blankDetail.formatArg)
-
-        val normalDetail = WeatherError.LoadFailed("network")
-        assertEquals(R.string.weather_error_load_failed_detail, normalDetail.messageRes)
-        assertEquals("network", normalDetail.formatArg)
+    fun `weather load failure shows E-2 without the exception message`() {
+        // D-119: 원인이 구체적이지 않은 실패는 E-2 한 문장이다. 예외 메시지를 화면에 붙이지 않는다.
+        assertEquals(R.string.weather_error_load_failed, WeatherError.LoadFailed.messageRes)
+        assertNull(WeatherError.LoadFailed.formatArg)
+        assertEquals(WeatherError.LoadFailed, resolveWeatherLoadError(IllegalStateException("network")))
     }
 
     @Test
