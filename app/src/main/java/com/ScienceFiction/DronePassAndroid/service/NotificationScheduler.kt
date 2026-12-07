@@ -160,18 +160,6 @@ internal fun sunsetNotificationContentResources(minutesBefore: Int): Notificatio
     }
 }
 
-/**
- * 일출·일몰 알림 본문 끝에 붙이는 기준(D-119 확정 문구). 예약하는 순간의 기준으로 고른다.
- * P2 동의와 권한이 있으면(기준이 기기 위치) 기기의 실제 위치, 그 밖에는 마지막으로 지도를 옮긴 곳이다.
- */
-internal fun sunAlarmBasisSuffixRes(basis: SunAlarmBasis): Int = when (basis) {
-    SunAlarmBasis.DEVICE -> R.string.notification_sun_basis_device
-    SunAlarmBasis.MAP_CENTER -> R.string.notification_sun_basis_map
-}
-
-/** 기존 본문 글자는 그대로 두고 끝에 공백 한 칸과 괄호의 기준을 붙인다. */
-internal fun sunAlarmNotificationBody(body: String, basisSuffix: String): String = "$body $basisSuffix"
-
 internal fun endDateNotificationAction(shapeId: String): String {
     return "com.ScienceFiction.DronePassAndroid.notification.END_DATE.$shapeId"
 }
@@ -265,7 +253,6 @@ class NotificationScheduler @Inject constructor(
             cancelSunriseAlarms()
         }
 
-        val basisSuffix = context.getString(sunAlarmBasisSuffixRes(basis))
         val sunriseTime = plan.nextEventTime ?: run {
             if (times.isNullOrEmpty()) {
                 Log.w(TAG, "일출 시간이 null이므로 알림을 예약할 수 없습니다.")
@@ -279,32 +266,30 @@ class NotificationScheduler @Inject constructor(
         val before30 = sunriseTime.minusMinutes(30)
         if (before30.isAfter(now)) {
             val content = sunriseNotificationContentResources(minutesBefore = 30)
-            val body = sunAlarmNotificationBody(context.getString(content.body), basisSuffix)
             scheduleAlarm(
                 requestCode = RC_SUNRISE_30,
                 triggerTime = before30,
                 type = TYPE_SUNRISE,
                 title = context.getString(content.title),
-                body = body,
+                body = context.getString(content.body),
                 zoneId = zoneId,
             )
-            Log.d(TAG, "일출 30분 전 알림 예약: $before30, 본문: $body")
+            Log.d(TAG, "일출 30분 전 알림 예약: $before30")
         }
 
         // 10분 전 알림
         val before10 = sunriseTime.minusMinutes(10)
         if (before10.isAfter(now)) {
             val content = sunriseNotificationContentResources(minutesBefore = 10)
-            val body = sunAlarmNotificationBody(context.getString(content.body), basisSuffix)
             scheduleAlarm(
                 requestCode = RC_SUNRISE_10,
                 triggerTime = before10,
                 type = TYPE_SUNRISE,
                 title = context.getString(content.title),
-                body = body,
+                body = context.getString(content.body),
                 zoneId = zoneId,
             )
-            Log.d(TAG, "일출 10분 전 알림 예약: $before10, 본문: $body")
+            Log.d(TAG, "일출 10분 전 알림 예약: $before10")
         }
     }
 
@@ -333,7 +318,6 @@ class NotificationScheduler @Inject constructor(
             cancelSunsetAlarms()
         }
 
-        val basisSuffix = context.getString(sunAlarmBasisSuffixRes(basis))
         val sunsetTime = plan.nextEventTime ?: run {
             if (times.isNullOrEmpty()) {
                 Log.w(TAG, "일몰 시간이 null이므로 알림을 예약할 수 없습니다.")
@@ -347,32 +331,30 @@ class NotificationScheduler @Inject constructor(
         val before30 = sunsetTime.minusMinutes(30)
         if (before30.isAfter(now)) {
             val content = sunsetNotificationContentResources(minutesBefore = 30)
-            val body = sunAlarmNotificationBody(context.getString(content.body), basisSuffix)
             scheduleAlarm(
                 requestCode = RC_SUNSET_30,
                 triggerTime = before30,
                 type = TYPE_SUNSET,
                 title = context.getString(content.title),
-                body = body,
+                body = context.getString(content.body),
                 zoneId = zoneId,
             )
-            Log.d(TAG, "일몰 30분 전 알림 예약: $before30, 본문: $body")
+            Log.d(TAG, "일몰 30분 전 알림 예약: $before30")
         }
 
         // 10분 전 알림
         val before10 = sunsetTime.minusMinutes(10)
         if (before10.isAfter(now)) {
             val content = sunsetNotificationContentResources(minutesBefore = 10)
-            val body = sunAlarmNotificationBody(context.getString(content.body), basisSuffix)
             scheduleAlarm(
                 requestCode = RC_SUNSET_10,
                 triggerTime = before10,
                 type = TYPE_SUNSET,
                 title = context.getString(content.title),
-                body = body,
+                body = context.getString(content.body),
                 zoneId = zoneId,
             )
-            Log.d(TAG, "일몰 10분 전 알림 예약: $before10, 본문: $body")
+            Log.d(TAG, "일몰 10분 전 알림 예약: $before10")
         }
     }
 

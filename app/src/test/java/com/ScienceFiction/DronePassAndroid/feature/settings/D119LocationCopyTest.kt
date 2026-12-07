@@ -6,9 +6,6 @@ import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherError
 import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherLocationBasis
 import com.ScienceFiction.DronePassAndroid.feature.weather.displayedWeatherBasis
 import com.ScienceFiction.DronePassAndroid.feature.weather.weatherOverlayTimeDescription
-import com.ScienceFiction.DronePassAndroid.service.SunAlarmBasis
-import com.ScienceFiction.DronePassAndroid.service.sunAlarmBasisSuffixRes
-import com.ScienceFiction.DronePassAndroid.service.sunAlarmNotificationBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -34,8 +31,6 @@ class D119LocationCopyTest {
         "weather_error_device_location_not_received" to ("기기의 실제 위치를 아직 받지 못해 날씨를 표시할 수 없습니다." to "Weather can’t be shown yet because we haven’t received your device’s actual location."),
         "app_info_feature_sunrise_sunset_desc" to ("지도에서 보는 곳이나 기기의 실제 위치를 기준으로 한 일출/일몰 시간과 알림" to "Sunrise/sunset times and notifications for the area you’re viewing on the map or your device’s actual location"),
         "location_current_location_button" to ("내 위치" to "My Location"),
-        "notification_sun_basis_device" to ("(기기의 실제 위치 기준)" to "(based on your device’s actual location)"),
-        "notification_sun_basis_map" to ("(마지막으로 지도를 옮긴 곳 기준)" to "(based on the last place you moved the map to)"),
         "weather_error_load_failed" to ("날씨를 불러오지 못했습니다." to "We couldn’t load the weather."),
     )
 
@@ -119,19 +114,27 @@ class D119LocationCopyTest {
     }
 
     @Test
-    fun `alert body keeps its text and ends with the basis at scheduling time`() {
-        assertEquals(R.string.notification_sun_basis_device, sunAlarmBasisSuffixRes(SunAlarmBasis.DEVICE))
-        assertEquals(R.string.notification_sun_basis_map, sunAlarmBasisSuffixRes(SunAlarmBasis.MAP_CENTER))
-        val ko = strings("values")
-        assertEquals(
-            "일출까지 30분 남았습니다. (기기의 실제 위치 기준)",
-            sunAlarmNotificationBody(ko.getValue("notification_sunrise_30min_body"), ko.getValue("notification_sun_basis_device")),
+    fun `alert body has no basis suffix and matches 3_6_7 (D-136)`() {
+        // D-136: 알림 본문 끝의 기준 덧붙임을 뺐다. 키도, 글자도 코드·리소스에 없어야 한다.
+        listOf("values", "values-en").forEach { dir ->
+            assertNull(dir, strings(dir)["notification_sun_basis_device"])
+            assertNull(dir, strings(dir)["notification_sun_basis_map"])
+        }
+        val suffixes = listOf(
+            "(기기의 실제 위치 기준)",
+            "(마지막으로 지도를 옮긴 곳 기준)",
+            "(based on your device’s actual location)",
+            "(based on the last place you moved the map to)",
         )
-        val en = strings("values-en")
-        assertEquals(
-            "10 minutes until sunset. (based on the last place you moved the map to)",
-            sunAlarmNotificationBody(en.getValue("notification_sunset_10min_body"), en.getValue("notification_sun_basis_map")),
-        )
+        val hits = resRoot.parentFile.walkTopDown()
+            .filter { it.isFile && (it.extension == "kt" || it.extension == "xml") }
+            .filter { file -> file.readText().let { text -> suffixes.any { text.contains(it) } } }
+            .map { it.name }
+            .toList()
+        assertEquals(emptyList<String>(), hits)
+        // 본문은 3.6.7 글자 그대로다.
+        assertEquals("일출까지 30분 남았습니다.", strings("values")["notification_sunrise_30min_body"])
+        assertEquals("10 minutes until sunset.", strings("values-en")["notification_sunset_10min_body"])
     }
 
     @Test

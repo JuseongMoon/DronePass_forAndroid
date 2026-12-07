@@ -18,7 +18,7 @@ object RemoteFeatureFlags {
 
     /**
      * P2 동의자의 화면 날씨·일출/일몰을 지도 화면 위치 기준으로 바꾸는 스위치(D-118). 30일 공지 뒤 웹이 켠다.
-     * 받기 전·없음·읽기 실패는 false(기기의 실제 위치 기준)다.
+     * 받기 전·없음·읽기 실패는 false(기준은 기기의 실제 위치)다.
      */
     val p2ScreenMapBasisEnabled: StateFlow<Boolean> = _p2ScreenMapBasisEnabled.asStateFlow()
 

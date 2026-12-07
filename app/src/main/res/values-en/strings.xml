@@ -991,8 +991,6 @@
     <string name="settings_sun_alarm_basis_map_none_saved">Alerts based on: the last place you moved the map to · none saved yet, so none are scheduled</string>
     <string name="settings_sun_alarm_no_saved_center_notice">Move the map by hand or to a saved shape, and we’ll try to get new times for that location and schedule alerts.</string>
     <string name="weather_error_device_location_not_received">Weather can’t be shown yet because we haven’t received your device’s actual location.</string>
-    <string name="notification_sun_basis_device">(based on your device’s actual location)</string>
-    <string name="notification_sun_basis_map">(based on the last place you moved the map to)</string>
     <!-- D-130 위치정보 설정 개편: regulatory v2 검토본(대표 확정 전). 줄 하나가 item 하나다. "- "로 시작하면 위 줄의 하위 줄. -->
     <string name="settings_location_permission_header">Device location permission</string>
     <string name="settings_location_weather_heading_allowed">When on and location access is allowed on your device</string>

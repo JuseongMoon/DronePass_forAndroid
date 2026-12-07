@@ -1000,8 +1000,6 @@
     <string name="settings_sun_alarm_basis_map_none_saved">알림 기준: 마지막으로 지도를 옮긴 곳 · 아직 없어 예약되지 않음</string>
     <string name="settings_sun_alarm_no_saved_center_notice">지도를 손으로 옮기거나 저장한 도형으로 옮기면 그 위치의 새 시각을 받아 알림 예약을 시도합니다.</string>
     <string name="weather_error_device_location_not_received">기기의 실제 위치를 아직 받지 못해 날씨를 표시할 수 없습니다.</string>
-    <string name="notification_sun_basis_device">(기기의 실제 위치 기준)</string>
-    <string name="notification_sun_basis_map">(마지막으로 지도를 옮긴 곳 기준)</string>
     <!-- D-130 위치정보 설정 개편: regulatory v2 검토본(대표 확정 전). 줄 하나가 item 하나다. "- "로 시작하면 위 줄의 하위 줄. -->
     <string name="settings_location_permission_header">기기 위치 권한</string>
     <string name="settings_location_weather_heading_allowed">켜고 기기의 위치 권한을 허용하면</string>
