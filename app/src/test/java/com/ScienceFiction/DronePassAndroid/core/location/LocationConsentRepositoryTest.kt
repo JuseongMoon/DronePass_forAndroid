@@ -50,6 +50,20 @@ class LocationConsentRepositoryTest {
         }
     }
 
+    @Test
+    fun `agreeing again after withdrawal is a different consent`() = runBlocking {
+        val repository = LocationConsentRepository(newDataStore())
+        assertNull(repository.agreedAtNow(p2))
+        repository.submitConsent(setOf(p2), ageConfirmed = true, nowMillis = now)
+        assertEquals(now, repository.agreedAtNow(p2))
+        assertEquals(now, repository.agreedAt(p2).first())
+        assertNull(repository.agreedAtNow(p1))
+        repository.withdraw(p2, nowMillis = now + 1)
+        assertNull(repository.agreedAtNow(p2))
+        repository.submitConsent(setOf(p2), ageConfirmed = true, nowMillis = now + 2)
+        assertEquals(now + 2, repository.agreedAt(p2).first())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `agreeing without the age confirmation is rejected`() = runBlocking {
         LocationConsentRepository(newDataStore()).submitConsent(setOf(p1), ageConfirmed = false, nowMillis = now)

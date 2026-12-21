@@ -8,7 +8,7 @@ import androidx.datastore.preferences.core.edit
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.weatherGridCoordinate
 import com.ScienceFiction.DronePassAndroid.core.legal.LOCATION_TERMS_VERSION
 import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
-import com.ScienceFiction.DronePassAndroid.core.location.isLocationPurposeAllowed
+import com.ScienceFiction.DronePassAndroid.core.location.locationPurposeAgreedAt
 import com.ScienceFiction.DronePassAndroid.core.location.storedLocationConsent
 import kotlinx.coroutines.flow.first
 
@@ -49,15 +49,21 @@ internal fun anySunAlarmEnabled(preferences: Preferences): Boolean =
 /**
  * 일출·일몰 알림용 기기 위치를 0.01°로 반올림해 남긴다. 같은 편집 안에서 날씨·일출/일몰 동의(P2)와 켜진
  * 일출·일몰 알림을 다시 확인해, 철회했거나 알림을 모두 껐으면 남기지 않는다.
+ * [consentAtMillis] 는 위치를 읽기 전에 확인한 P2 동의 시각이다. 그사이 철회한 뒤 다시 동의했으면 다른 동의라
+ * 남기지 않는다(D-100).
  */
-internal suspend fun DataStore<Preferences>.saveSunAlarmLocationIfAllowed(latitude: Double, longitude: Double) {
+internal suspend fun DataStore<Preferences>.saveSunAlarmLocationIfAllowed(
+    latitude: Double,
+    longitude: Double,
+    consentAtMillis: Long,
+) {
     edit { preferences ->
-        val allowed = isLocationPurposeAllowed(
+        val agreedAt = locationPurposeAgreedAt(
             storedLocationConsent(preferences),
             LocationPurpose.WEATHER_AND_SUN,
             LOCATION_TERMS_VERSION,
         )
-        if (!allowed || !anySunAlarmEnabled(preferences)) return@edit
+        if (agreedAt != consentAtMillis || !anySunAlarmEnabled(preferences)) return@edit
         preferences[UserLocationKeys.KEY_LAST_LATITUDE] = weatherGridCoordinate(latitude)
         preferences[UserLocationKeys.KEY_LAST_LONGITUDE] = weatherGridCoordinate(longitude)
     }

@@ -245,6 +245,8 @@ class NotificationScheduleRestorer @Inject constructor(
      * 읽으면 알림용 위치 캐시(0.01°)를 갱신한다. 같은 편집에서 동의와 켜진 알림을 다시 확인한다.
      */
     private suspend fun readFreshSunAlarmDeviceLocation(): Pair<Double, Double>? {
+        // 읽기 전의 동의 시각. 읽는 사이 철회했거나 철회한 뒤 다시 동의했으면 이 위치를 쓰지 않는다(D-100).
+        val consentAt = locationConsentRepository.agreedAtNow(LocationPurpose.WEATHER_AND_SUN) ?: return null
         // 이 위치로 날씨(일출·일몰 시각)를 받으므로 제공받는 자는 회사 서버 경유 WeatherKit 이다.
         val result = deviceLocationReader.read(
             LocationUsage(LocationUsagePurpose.SUNRISE_ALERT, LocationRecipient.WEATHERKIT_VIA_SERVER),
@@ -253,7 +255,8 @@ class NotificationScheduleRestorer @Inject constructor(
             Log.w(TAG, "위치 조회 실패, 일출/일몰 알림 예약 건너뜀: $result")
             return null
         }
-        runCatching { dataStore.saveSunAlarmLocationIfAllowed(location.latitude, location.longitude) }
+        if (locationConsentRepository.agreedAtNow(LocationPurpose.WEATHER_AND_SUN) != consentAt) return null
+        runCatching { dataStore.saveSunAlarmLocationIfAllowed(location.latitude, location.longitude, consentAt) }
             .onFailure { Log.w(TAG, "위치 캐시 갱신 실패", it) }
         return location.latitude to location.longitude
     }

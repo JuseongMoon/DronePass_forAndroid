@@ -45,6 +45,14 @@ class LocationConsentRepository @Inject constructor(
     suspend fun isAllowed(purpose: LocationPurpose): Boolean =
         isLocationPurposeAllowed(storedLocationConsent(dataStore.data.first()), purpose, currentVersion)
 
+    /** 허용된 목적의 동의 시각(없으면 null). 다시 동의해도 값이 바뀐다. */
+    fun agreedAt(purpose: LocationPurpose): Flow<Long?> = state
+        .map { locationPurposeAgreedAt(it, purpose, currentVersion) }
+        .distinctUntilChanged()
+
+    suspend fun agreedAtNow(purpose: LocationPurpose): Long? =
+        locationPurposeAgreedAt(storedLocationConsent(dataStore.data.first()), purpose, currentVersion)
+
     suspend fun needsPromptNow(): Boolean =
         locationConsentNeedsPrompt(storedLocationConsent(dataStore.data.first()), currentVersion)
 

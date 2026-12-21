@@ -125,6 +125,13 @@ internal fun isLocationPurposeAllowed(
     return state.ageConfirmed && consent.status == LocationConsentStatus.AGREED && consent.version >= currentVersion
 }
 
+/** 허용된 목적의 동의 시각. 허용되지 않으면 null. 철회한 뒤 다시 동의하면 값이 달라져 이전 동의와 구분된다. */
+internal fun locationPurposeAgreedAt(
+    state: LocationConsentState,
+    purpose: LocationPurpose,
+    currentVersion: String,
+): Long? = state[purpose]?.atMillis?.takeIf { isLocationPurposeAllowed(state, purpose, currentVersion) }
+
 /** 하나라도 동의한 목적이 있는지(OS 위치 권한을 물을지 정할 때 쓴다). */
 internal fun isAnyLocationPurposeAllowed(state: LocationConsentState, currentVersion: String): Boolean =
     LocationPurpose.entries.any { isLocationPurposeAllowed(state, it, currentVersion) }

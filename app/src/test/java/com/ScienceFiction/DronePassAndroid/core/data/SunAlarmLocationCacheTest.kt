@@ -23,16 +23,17 @@ class SunAlarmLocationCacheTest {
         val dataStore = testPreferencesDataStore(folder.root)
         val consent = LocationConsentRepository(dataStore)
 
-        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0)
+        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0, consentAtMillis = 0L)
         assertNull(storedSunAlarmLocation(dataStore.data.first()))
 
         consent.submitConsent(setOf(LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
-        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0)
+        val agreedAt = requireNotNull(consent.agreedAtNow(LocationPurpose.WEATHER_AND_SUN))
+        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0, agreedAt)
         // 알림이 모두 꺼져 있으면 남기지 않는다.
         assertNull(storedSunAlarmLocation(dataStore.data.first()))
 
         dataStore.edit { it[NotificationPreferenceKeys.SUNSET_ALARM_ENABLED] = true }
-        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0)
+        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0, agreedAt)
         assertNotNull(storedSunAlarmLocation(dataStore.data.first()))
     }
 
@@ -41,12 +42,32 @@ class SunAlarmLocationCacheTest {
         val dataStore = testPreferencesDataStore(folder.root)
         val consent = LocationConsentRepository(dataStore)
         consent.submitConsent(setOf(LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true)
+        val agreedAt = requireNotNull(consent.agreedAtNow(LocationPurpose.WEATHER_AND_SUN))
         dataStore.edit { it[NotificationPreferenceKeys.SUNRISE_ALARM_ENABLED] = true }
 
         consent.withdraw(LocationPurpose.WEATHER_AND_SUN)
-        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0)
+        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0, agreedAt)
 
         assertNull(storedSunAlarmLocation(dataStore.data.first()))
+    }
+
+    /** D-100: 철회한 뒤 다시 동의했으면 다른 동의다. 그 전에 읽은 위치는 남기지 않는다. */
+    @Test
+    fun `a location read under an earlier consent is not kept after agreeing again`() = runBlocking {
+        val dataStore = testPreferencesDataStore(folder.root)
+        val consent = LocationConsentRepository(dataStore)
+        consent.submitConsent(setOf(LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true, nowMillis = 1_000L)
+        dataStore.edit { it[NotificationPreferenceKeys.SUNRISE_ALARM_ENABLED] = true }
+        val readUnder = requireNotNull(consent.agreedAtNow(LocationPurpose.WEATHER_AND_SUN))
+
+        consent.withdraw(LocationPurpose.WEATHER_AND_SUN, nowMillis = 2_000L)
+        consent.submitConsent(setOf(LocationPurpose.WEATHER_AND_SUN), ageConfirmed = true, nowMillis = 3_000L)
+        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0, readUnder)
+        assertNull(storedSunAlarmLocation(dataStore.data.first()))
+
+        // 지금 동의로 읽은 위치는 남긴다
+        dataStore.saveSunAlarmLocationIfAllowed(36.0, 127.0, requireNotNull(consent.agreedAtNow(LocationPurpose.WEATHER_AND_SUN)))
+        assertNotNull(storedSunAlarmLocation(dataStore.data.first()))
     }
 
     @Test
