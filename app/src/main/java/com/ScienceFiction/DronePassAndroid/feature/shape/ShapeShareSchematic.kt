@@ -228,7 +228,7 @@ internal fun ShapeShareSchematic(
     zoom: Double,
     modifier: Modifier = Modifier,
     width: Dp = ShapeShareCardWidth,
-    height: Dp = ShapeShareCardMapHeight,
+    height: Dp = ShapeShareCardFigureHeight,
     palette: ShapeShareSchematicPalette = ShapeShareSchematicPalette.light,
     onTransform: ((rotationDelta: Double, zoomFactor: Double) -> Unit)? = null,
     onTransformEnd: (() -> Unit)? = null,

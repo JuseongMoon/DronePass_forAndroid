@@ -44,7 +44,7 @@ import com.ScienceFiction.DronePassAndroid.core.util.parseIosOpaqueRgbHexColor
 /** 세로 4:5. 3배로 렌더링하면 1080×1350px (iOS ShapeShareCardLayout 정합) */
 internal val ShapeShareCardWidth = 360.dp
 internal val ShapeShareCardHeight = 450.dp
-internal val ShapeShareCardMapHeight = 270.dp
+internal val ShapeShareCardFigureHeight = 270.dp
 internal const val ShapeShareCardRenderScale = 3f
 
 // 다크 모드와 상관없이 카드는 항상 밝은 색으로 그린다
@@ -75,7 +75,7 @@ internal fun ShapeShareCard(
     ) {
         Box(
             modifier = Modifier
-                .size(ShapeShareCardWidth, ShapeShareCardMapHeight)
+                .size(ShapeShareCardWidth, ShapeShareCardFigureHeight)
                 .clipToBounds(),
         ) {
             map()
@@ -88,7 +88,7 @@ internal fun ShapeShareCard(
 private fun ShapeShareCardInfo(content: ShapeShareCardContent) {
     Column(
         modifier = Modifier
-            .size(ShapeShareCardWidth, ShapeShareCardHeight - ShapeShareCardMapHeight)
+            .size(ShapeShareCardWidth, ShapeShareCardHeight - ShapeShareCardFigureHeight)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

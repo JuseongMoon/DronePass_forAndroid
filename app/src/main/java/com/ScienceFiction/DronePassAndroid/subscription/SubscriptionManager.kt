@@ -561,16 +561,12 @@ class SubscriptionManager @Inject constructor(
                     }).getInputStream().bufferedReader().use { it.readText() }
                 } catch (_: Exception) { null }
             }
-            // 공유 카드 지도는 받지 못하면 바로 끈다(오프라인이면 지도 타일도 받지 못한다). 다른 값은 지금처럼 유지(계약 §6)
-            val config = json?.let { RemoteSubscriptionConfig.parse(it) }
-            if (config == null) {
-                RemoteFeatureFlags.markFetchFailed()
-                return@launch
-            }
+            // 받지 못했거나 설정으로 쓸 수 없으면 지금 값을 그대로 둔다
+            val config = json?.let { RemoteSubscriptionConfig.parse(it) } ?: return@launch
             _limits.value = _limits.value.raised(config.limits)
             cutoff = cutoff.extended(config.legacyCutoff)
             currentRemoteMinimum = config.minSupportedVersion
-            RemoteFeatureFlags.updateFetched(config)
+            RemoteFeatureFlags.update(config)
             proClaimEnabled = config.proClaimEnabled
             // 설정이 구매 조회보다 늦게 오면 시작 때 보낼 기회를 놓친다. 받은 뒤 한 번 더 확인한다(24시간 간격은 그대로).
             sendProClaimIfDue(force = false)

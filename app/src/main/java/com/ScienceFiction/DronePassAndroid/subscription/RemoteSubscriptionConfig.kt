@@ -15,11 +15,6 @@ data class RemoteSubscriptionConfig(
      */
     val proClaimEnabled: Boolean = false,
     /**
-     * `features.shareCardMap.enabled`. true 일 때만 공유 카드에 지도를 넣는다. 키 없음·null·형식 오류는 false(지도 없는 카드).
-     * [proClaimEnabled] 와 같이 이번 실행에서 받은 설정에만 적용한다(저장본에는 남기지 않는다).
-     */
-    val shareCardMapEnabled: Boolean = false,
-    /**
      * `features.p2ScreenMapBasis.enabled`(D-118, iOS와 같은 키). 값이 없거나 읽지 못하면 false.
      * false 면 날씨·일출/일몰(P2) 동의와 권한이 있는 이용자의 화면 날씨는 기기의 실제 위치 기준이고,
      * true 면(30일 공지 뒤 웹이 켠다) 모든 이용자가 지도 화면 위치 기준이다(D-117).
@@ -56,8 +51,6 @@ data class RemoteSubscriptionConfig(
             val uploadEnabled = locationAudit?.get("uploadEnabled") as? Boolean ?: false
             val proClaim = (root["features"] as? Map<*, *>)?.get("proClaim") as? Map<*, *>
             val proClaimEnabled = proClaim?.get("enabled") as? Boolean ?: false
-            val shareCardMap = (root["features"] as? Map<*, *>)?.get("shareCardMap") as? Map<*, *>
-            val shareCardMapEnabled = shareCardMap?.get("enabled") as? Boolean ?: false
             val p2ScreenMapBasis = (root["features"] as? Map<*, *>)?.get("p2ScreenMapBasis") as? Map<*, *>
             val p2ScreenMapBasisEnabled = p2ScreenMapBasis?.get("enabled") as? Boolean ?: false
             return RemoteSubscriptionConfig(
@@ -66,7 +59,6 @@ data class RemoteSubscriptionConfig(
                 minSupportedVersion = minimum?.takeIf { it.isNotEmpty() },
                 locationAuditUploadEnabled = uploadEnabled,
                 proClaimEnabled = proClaimEnabled,
-                shareCardMapEnabled = shareCardMapEnabled,
                 p2ScreenMapBasisEnabled = p2ScreenMapBasisEnabled,
             )
         }

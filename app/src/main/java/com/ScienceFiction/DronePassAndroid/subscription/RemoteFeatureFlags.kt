@@ -27,32 +27,10 @@ object RemoteFeatureFlags {
     /** 원격 설정을 캐시나 서버에서 한 번이라도 받았는지. 받기 전의 false 와 '꺼짐'을 나눌 때 쓴다(D-134). */
     val configLoaded: StateFlow<Boolean> = _configLoaded.asStateFlow()
 
-    private val _shareCardMapEnabled = MutableStateFlow(false)
-
-    /**
-     * 공유 카드에 지도를 넣을지(D-71, NCP 약관). **이번 실행에서 받은 설정**이 true 일 때만 켠다.
-     * 설정 받기 전·받기 실패(오프라인)·저장본뿐이면 false 다. 저장본에서 되살리는 [update] 는 이 값을 건드리지 않는다.
-     */
-    val shareCardMapEnabled: StateFlow<Boolean> = _shareCardMapEnabled.asStateFlow()
-
     /** 저장본이나 이번 실행에서 받은 설정의 플래그. */
     internal fun update(config: RemoteSubscriptionConfig) {
         _locationAuditUploadEnabled.value = config.locationAuditUploadEnabled
         _p2ScreenMapBasisEnabled.value = config.p2ScreenMapBasisEnabled
         _configLoaded.value = true
-    }
-
-    /**
-     * 설정 받기에 실패했거나(오프라인 포함) 받은 파일을 설정으로 쓸 수 없을 때 부른다.
-     * 이번 실행에서 앞서 true 를 받았어도 공유 카드 지도는 끈다. 다른 플래그는 그대로 둔다(계약 §6).
-     */
-    internal fun markFetchFailed() {
-        _shareCardMapEnabled.value = false
-    }
-
-    /** 이번 실행에서 서버에서 받은 설정에만 부른다(계약 §6 저장본 규칙). */
-    internal fun updateFetched(config: RemoteSubscriptionConfig) {
-        update(config)
-        _shareCardMapEnabled.value = config.shareCardMapEnabled
     }
 }

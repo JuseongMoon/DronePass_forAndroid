@@ -13,7 +13,7 @@ import java.util.Locale
 /** 지도 없는 공유 카드(D-71, iOS ShapeShareSchematicTests 와 같은 사례): 구도·배율·회전·색 */
 class ShapeShareSchematicTest {
     private val width = ShapeShareCardWidth.value
-    private val height = ShapeShareCardMapHeight.value
+    private val height = ShapeShareCardFigureHeight.value
 
     private fun circle(radius: Double?) = ShapeModel(id = "S1", shapeType = ShapeType.CIRCLE, radius = radius)
     private fun layout(radius: Double?, zoom: Double = 1.0) = ShapeShareSchematicLayout(circle(radius), width, height, zoom)
