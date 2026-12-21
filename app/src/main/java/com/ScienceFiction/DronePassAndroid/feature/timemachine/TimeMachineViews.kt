@@ -185,13 +185,14 @@ fun TimeMachineCircleButton(clock: TimeMachineClock, modifier: Modifier = Modifi
 /**
  * 두 줄 패널(D-58). 1줄: 날짜·시간(누르면 캘린더) + 현재로, 2줄: ‹ 슬라이더 ›.
  * 슬라이더를 끄는 동안 칸마다 바뀌는 선택은 날짜 글자·손잡이 그리기에서만 읽는다(패널 전체를 다시 구성하지 않는다).
- * @param sunCenter 슬라이더 일출·일몰 기준(지도 중심). 날이 바뀔 때 읽는다.
+ * @param sunCenter 슬라이더 일출·일몰 기준. 카드와 같은 기준 위치이고 없으면 null(칸을 비운다, J-10 필수 2, iOS TimeMachineSunSlots).
+ *   Compose 상태를 읽는 함수여야 기준이 바뀔 때 다시 계산된다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeMachinePanel(
     clock: TimeMachineClock,
-    sunCenter: () -> Pair<Double, Double>,
+    sunCenter: () -> Pair<Double, Double>?,
     isTablet: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -294,7 +295,7 @@ private fun TimeMachineDateText(clock: TimeMachineClock, selection: State<TimeMa
 private fun TimeMachineSliderRow(
     clock: TimeMachineClock,
     selection: State<TimeMachineSelection?>,
-    sunCenter: () -> Pair<Double, Double>,
+    sunCenter: () -> Pair<Double, Double>?,
 ) {
     // 하루 넘기기 가능 여부는 날이 바뀔 때만 달라진다
     val canBack by remember { derivedStateOf { selection.value?.dayStartMillis; clock.canStepDay(-1) } }
@@ -354,7 +355,7 @@ private fun DayStepButton(enabled: Boolean, description: String, forward: Boolea
 private fun TimeMachineSlider(
     clock: TimeMachineClock,
     selection: State<TimeMachineSelection?>,
-    sunCenter: () -> Pair<Double, Double>,
+    sunCenter: () -> Pair<Double, Double>?,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -362,10 +363,17 @@ private fun TimeMachineSlider(
     val day by remember { derivedStateOf { selection.value?.dayStartMillis ?: TimeMachineSlot.dayStart(clock.nowMillis()) } }
     val tense = remember { derivedStateOf { selection.value?.let { TimeMachineSlot.tense(it.timeMillis, clock.nowMillis()) } } }
     val slot = remember { derivedStateOf { selection.value?.slot ?: clock.slot() } }
-    // 일출·일몰 칸(지도 카메라가 보는 곳으로 기기 안에서 계산)과 오늘의 지금 위치는 날이 바뀔 때 계산한다
-    val sun = remember(day) {
-        val center = sunCenter()
-        TimeMachineSun.slots(TimeMachineSun.times(day, center.first, center.second))
+    // 일출·일몰 칸은 카드와 같은 기준 위치로 기기 안에서 계산한다. 기준이 없으면 칸도 없다(J-10 필수 2, iOS 와 같음).
+    // 날이나 기준이 바뀔 때만 다시 계산한다. 오늘의 지금 위치는 날이 바뀔 때 계산한다
+    val sun by remember {
+        derivedStateOf {
+            val center = sunCenter()
+            if (center == null) {
+                null to null
+            } else {
+                TimeMachineSun.slots(TimeMachineSun.times(day, center.first, center.second))
+            }
+        }
     }
     // 오늘이면 지금 위치(칸 단위, 소수). 지난 칸도 고를 수 있어 가리지 않고 선만 긋는다(D-87)
     val nowAt: Float? = remember(day) {

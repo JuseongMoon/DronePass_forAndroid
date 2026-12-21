@@ -307,15 +307,8 @@ internal fun MapFloatingControls(
     LaunchedEffect(timeMachineActive, weatherData) {
         if (timeMachineActive) weatherViewModel.ensureTimeMachineWeather()
     }
-    val currentNaverMap by rememberUpdatedState(naverMap)
-    val mapCenter: () -> Pair<Double, Double> = remember {
-        {
-            currentNaverMap?.cameraPosition?.target?.let { it.latitude to it.longitude }
-                ?: (MapCreateShapeFallbackLatitude to MapCreateShapeFallbackLongitude)
-        }
-    }
     // 카드의 해는 날씨 카드와 같은 기준 위치(화면 날씨가 없으면 '--:--', 지도 중심으로 대신하지 않는다, D-149).
-    // 슬라이더의 일출·일몰 선은 지도 중심(iOS 와 같음, 기기 안에서만 계산)
+    // 슬라이더의 일출·일몰 칸도 같은 기준 위치다. 없으면 칸을 비운다(J-10 필수 2, iOS TimeMachineSunSlots)
     val cardSunBasis = rememberUpdatedState(remember(weatherData) { weatherViewModel.weatherBasisCoordinate() })
     val timeMachineCardsState = remember {
         derivedStateOf {
@@ -346,7 +339,7 @@ internal fun MapFloatingControls(
         if (showsTimeMachine) {
             TimeMachinePanel(
                 clock = timeMachine,
-                sunCenter = mapCenter,
+                sunCenter = { cardSunBasis.value },
                 isTablet = isTabletLayout,
                 modifier = Modifier
                     .align(if (isTabletLayout) Alignment.TopEnd else Alignment.TopCenter)

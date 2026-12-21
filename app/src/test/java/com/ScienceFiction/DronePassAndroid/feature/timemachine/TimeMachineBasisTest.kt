@@ -145,6 +145,20 @@ class TimeMachineBasisTest {
         assertTrue(layers.contains("weatherViewModel.weatherBasisCoordinate()"))
     }
 
+    /** J-10 필수 2, iOS TimeMachineSunSlots: 슬라이더의 일출·일몰 칸도 카드 기준이고 기준이 없으면 비운다(카메라 중심 금지). */
+    @Test
+    fun `the slider sun slots use the card basis and stay empty without it`() {
+        val layers = File(main, "feature/map/MapScreenLayers.kt").readText()
+        assertTrue(layers.contains("sunCenter = { cardSunBasis.value },"))
+        assertFalse(layers.contains("sunCenter = mapCenter"))
+        val views = File(main, "feature/timemachine/TimeMachineViews.kt").readText()
+        val slider = views.substringAfter("private fun TimeMachineSlider(").substringBefore("val nowAt")
+        assertTrue(slider.contains("sunCenter: () -> Pair<Double, Double>?,"))
+        assertTrue(slider.contains("if (center == null) {\n                null to null"))
+        // 기준이 바뀌면 다시 계산한다(날짜에만 묶어 두지 않는다)
+        assertTrue(slider.contains("val sun by remember {\n        derivedStateOf {"))
+    }
+
     // --- ViewModel: 화면 날씨와 같은 기준 ---
 
     @Test
