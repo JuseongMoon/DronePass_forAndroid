@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ScienceFiction.DronePassAndroid.R
 import com.ScienceFiction.DronePassAndroid.domain.model.CurrentWeatherData
+import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherLocationBasis
 import com.ScienceFiction.DronePassAndroid.feature.weather.WeatherOverlayCard
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -153,6 +154,7 @@ fun MapFloatingButtons(
      * 슬라이더 칸마다 바뀌므로 값 대신 읽는 함수를 받아 KP·날씨 카드 안에서만 읽는다(버튼 전체가 다시 그려지지 않게).
      */
     timeMachineCards: () -> TimeMachineCardValues? = { null },
+    weatherBasis: WeatherLocationBasis? = null,
     onWeatherClick: () -> Unit = {},
     isTabletLayout: Boolean = false,
     naverMap: NaverMap? = null,
@@ -291,6 +293,7 @@ fun MapFloatingButtons(
                         onClick = onWeatherClick,
                         utcOffsetSeconds = weatherUtcOffsetSeconds,
                         timeMachineCards = timeMachineCards,
+                        basis = weatherBasis,
                     )
                 }
             }

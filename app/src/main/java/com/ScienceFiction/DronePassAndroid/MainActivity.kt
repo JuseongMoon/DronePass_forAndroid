@@ -27,6 +27,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.ScienceFiction.DronePassAndroid.app.LaunchPermissionSequence
+import com.ScienceFiction.DronePassAndroid.feature.weather.SunBasisNoticeDialog
+import com.ScienceFiction.DronePassAndroid.feature.weather.SunBasisNoticeViewModel
+import com.ScienceFiction.DronePassAndroid.feature.weather.canShowLaunchNotice
 import com.ScienceFiction.DronePassAndroid.feature.legal.LegalLaunchViewModel
 import com.ScienceFiction.DronePassAndroid.feature.legal.LocationConsentScreen
 import com.ScienceFiction.DronePassAndroid.feature.legal.TermsNoticeDialog
@@ -137,6 +140,26 @@ class MainActivity : ComponentActivity() {
                         onDecline = legalLaunchViewModel::declineLocationConsent,
                     )
                 }
+                // 3.6.8 처음 한 번 기준 안내(D-134). 약관 안내·위치 동의·위치/알림 권한 요청과 다른 창이 모두 끝난 뒤에만
+                // 띄워 겹치지 않게 한다.
+                val sunBasisNoticeViewModel: SunBasisNoticeViewModel = hiltViewModel()
+                val locationRequestSettled by LaunchPermissionSequence.locationRequestSettled.collectAsStateWithLifecycle()
+                val notificationRequestSettled by LaunchPermissionSequence.notificationRequestSettled.collectAsStateWithLifecycle()
+                val launchQuiet = canShowLaunchNotice(
+                    termsNoticeVisible = showTermsNotice,
+                    locationConsentVisible = showLocationConsent,
+                    locationRequestSettled = locationRequestSettled,
+                    notificationRequestSettled = notificationRequestSettled,
+                    otherDialogVisible = showStorageError || subscriptionMessage != null || paywallRequest != null ||
+                        showPurchaseContract || notificationForPopup.value != null,
+                )
+                LaunchedEffect(launchQuiet) {
+                    if (launchQuiet) sunBasisNoticeViewModel.decideOnce()
+                }
+                val showSunBasisNotice by sunBasisNoticeViewModel.visible.collectAsStateWithLifecycle()
+                if (showSunBasisNotice && launchQuiet) {
+                    SunBasisNoticeDialog(onConfirm = sunBasisNoticeViewModel::confirm)
+                }
                 if (showStorageError) {
                     AlertDialog(
                         onDismissRequest = { showStorageError = false },
@@ -183,7 +206,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestLaunchNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            LaunchPermissionSequence.markNotificationRequestSettled()
+            return
+        }
 
         lifecycleScope.launchCatchingStorageErrors {
             // 지도 화면의 위치 권한 요청이 끝난 뒤에 묻는다. 동시에 요청하면 이 요청이 버려진다.
@@ -208,7 +234,17 @@ class MainActivity : ComponentActivity() {
                     arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                     LaunchNotificationPermissionRequestCode,
                 )
+            } else {
+                LaunchPermissionSequence.markNotificationRequestSettled()
             }
+        }
+    }
+
+    @Deprecated("ComponentActivity.requestPermissions 결과를 받는다.")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == LaunchNotificationPermissionRequestCode) {
+            LaunchPermissionSequence.markNotificationRequestSettled()
         }
     }
 

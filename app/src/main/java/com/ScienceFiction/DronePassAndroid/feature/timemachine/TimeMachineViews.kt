@@ -362,7 +362,7 @@ private fun TimeMachineSlider(
     val day by remember { derivedStateOf { selection.value?.dayStartMillis ?: TimeMachineSlot.dayStart(clock.nowMillis()) } }
     val tense = remember { derivedStateOf { selection.value?.let { TimeMachineSlot.tense(it.timeMillis, clock.nowMillis()) } } }
     val slot = remember { derivedStateOf { selection.value?.slot ?: clock.slot() } }
-    // 일출·일몰 칸(지도 중심 기준)과 오늘의 지금 위치는 날이 바뀔 때 계산한다
+    // 일출·일몰 칸(지도 카메라가 보는 곳으로 기기 안에서 계산)과 오늘의 지금 위치는 날이 바뀔 때 계산한다
     val sun = remember(day) {
         val center = sunCenter()
         TimeMachineSun.slots(TimeMachineSun.times(day, center.first, center.second))

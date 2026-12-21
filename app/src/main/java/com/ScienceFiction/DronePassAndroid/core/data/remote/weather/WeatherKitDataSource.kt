@@ -19,15 +19,32 @@ import kotlin.math.abs
 
 /** 날씨 원본 데이터 출처. 테스트에서는 fixture 를 돌려주는 가짜로 바꾼다. */
 interface WeatherKitDataSource {
-    suspend fun fetch(latitude: Double, longitude: Double, timezone: String): WeatherKitResponse
+    /**
+     * [beforeSend] 는 외부 호출(`execute()`) 바로 앞에서 부른다. false 면 보내지 않고
+     * [WeatherRequestBlockedException] 을 던진다.
+     */
+    suspend fun fetch(
+        latitude: Double,
+        longitude: Double,
+        timezone: String,
+        beforeSend: suspend () -> Boolean = { true },
+    ): WeatherKitResponse
 
     /**
      * 타임머신 전용 시간별 예보(D-84). 서버가 범위(현재 UTC 정시부터 +240시간)를 정하고 forecastHourly 만 준다.
      * 이 요청을 모르는 서버는 기존 응답(+74시간)을 준다. 가짜 구현은 기존 응답을 그대로 쓴다.
+     * [beforeSend] 는 [fetch] 와 같다.
      */
-    suspend fun fetchTimeMachine(latitude: Double, longitude: Double, timezone: String): WeatherKitResponse =
-        fetch(latitude, longitude, timezone)
+    suspend fun fetchTimeMachine(
+        latitude: Double,
+        longitude: Double,
+        timezone: String,
+        beforeSend: suspend () -> Boolean = { true },
+    ): WeatherKitResponse = fetch(latitude, longitude, timezone, beforeSend)
 }
+
+/** 보내기 직전 확인에서 동의·권한·지도 중심 막힘 때문에 요청을 보내지 않았다. */
+class WeatherRequestBlockedException : Exception("Weather request was not sent")
 
 /** 중계 함수 오류 종류. 화면에서 원인별 안내 문구를 고르는 데 쓴다. */
 enum class WeatherServiceFailure {
@@ -80,17 +97,28 @@ class FirebaseWeatherKitDataSource @Inject constructor(
     private val moshi: Moshi,
 ) : WeatherKitDataSource {
 
-    override suspend fun fetch(latitude: Double, longitude: Double, timezone: String): WeatherKitResponse =
-        call(weatherKitRequest(latitude, longitude, timezone))
+    override suspend fun fetch(
+        latitude: Double,
+        longitude: Double,
+        timezone: String,
+        beforeSend: suspend () -> Boolean,
+    ): WeatherKitResponse = call(weatherKitRequest(latitude, longitude, timezone), beforeSend)
 
-    override suspend fun fetchTimeMachine(latitude: Double, longitude: Double, timezone: String): WeatherKitResponse =
-        call(weatherKitRequest(latitude, longitude, timezone, purpose = WEATHER_PURPOSE_TIME_MACHINE))
+    override suspend fun fetchTimeMachine(
+        latitude: Double,
+        longitude: Double,
+        timezone: String,
+        beforeSend: suspend () -> Boolean,
+    ): WeatherKitResponse =
+        call(weatherKitRequest(latitude, longitude, timezone, purpose = WEATHER_PURPOSE_TIME_MACHINE), beforeSend)
 
-    private suspend fun call(data: Map<String, Any>): WeatherKitResponse {
+    private suspend fun call(data: Map<String, Any>, beforeSend: suspend () -> Boolean): WeatherKitResponse {
         val body = weatherCallableBody(data, moshi)
         val request = buildWeatherCallableRequest(url, body, appCheck.token())
         val (code, responseBody) = try {
             withContext(Dispatchers.IO) {
+                // 토큰과 스레드 전환을 기다린 뒤 다시 확인하고, 그 다음 기다리는 일 없이 바로 보낸다.
+                if (!beforeSend()) throw WeatherRequestBlockedException()
                 client.newCall(request).execute().use { response -> response.code to response.body?.string().orEmpty() }
             }
         } catch (e: IOException) {

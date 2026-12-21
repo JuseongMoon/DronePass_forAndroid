@@ -67,6 +67,7 @@ class LocationConsentRepository @Inject constructor(
                     current[purpose]?.version == currentVersion
                 if (!unchanged) preferences.writePurpose(purpose, status, nowMillis)
             }
+            // 3.6.8(D-115): 이용자가 옮겨 저장한 지도 중심은 현재 위치 표시(P1)에 동의해도 지우지 않는다.
             if (agreedPurposes.isNotEmpty()) preferences[LocationConsentKeys.AGE_CONFIRMED] = true
         }
     }
@@ -85,6 +86,9 @@ class LocationConsentRepository @Inject constructor(
                 preferences.remove(UserLocationKeys.KEY_LAST_LATITUDE)
                 preferences.remove(UserLocationKeys.KEY_LAST_LONGITUDE)
             }
+            // '내 위치' 버튼으로 옮긴 중심은 기기 위치에서 왔다. P1·P2 어느 쪽을 철회해도 지운다(regulatory J-9 3-3).
+            // 손·도형으로 옮긴 중심은 이용자가 고른 곳이라 남긴다.
+            preferences.removeLocationButtonCenter()
             if (!isAnyLocationPurposeAllowed(storedLocationConsent(preferences), currentVersion)) {
                 preferences[LocationConsentKeys.AGE_CONFIRMED] = false
             }
@@ -99,8 +103,11 @@ class LocationConsentRepository @Inject constructor(
     /**
      * 실제 기기 위치를 읽은 뒤 호출한다. 같은 편집 안에서 그 목적의 동의를 다시 확인해, 읽는 도중 철회됐다면
      * 기록을 남기지 않는다(철회로 지운 기록이 되살아나지 않게).
+     *
+     * @return 기록했으면 true. false 이면 그 위치를 쓰면 안 된다(기록 없는 이용이 되지 않게).
      */
-    suspend fun recordUsage(usage: LocationUsage, nowMillis: Long = System.currentTimeMillis()) {
+    suspend fun recordUsage(usage: LocationUsage, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        var recorded = false
         dataStore.edit { preferences ->
             val allowed = isLocationPurposeAllowed(
                 storedLocationConsent(preferences),
@@ -113,13 +120,18 @@ class LocationConsentRepository @Inject constructor(
                 usage = usage,
                 nowMillis = nowMillis,
             )
+            recorded = true
         }
+        return recorded
     }
 
-    /** 앱을 실행할 때: v1 키(동의 이력 포함)를 지우고 보존 기간이 지난 기록을 지운다. */
+    /**
+     * 앱을 실행할 때: v1 키(동의 이력 포함)와 3.6.6까지의 지도 중심 키를 지우고 보존 기간이 지난 기록을 지운다.
+     */
     suspend fun runLaunchMaintenance(nowMillis: Long = System.currentTimeMillis()) {
         dataStore.edit { preferences ->
             LocationConsentKeys.LEGACY_V1_KEYS.forEach { preferences.remove(it) }
+            LocationConsentKeys.LEGACY_MAP_CENTER_KEYS.forEach { preferences.remove(it) }
             preferences.updateRecordSet(LocationConsentKeys.USAGE_RECORDS) { pruneLocationUsageRecords(it, nowMillis) }
             preferences.updateRecordSet(LocationConsentKeys.UPLOADED_RECORDS) { pruneLocationUsageRecords(it, nowMillis) }
         }

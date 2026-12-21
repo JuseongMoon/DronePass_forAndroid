@@ -188,7 +188,7 @@ private fun WeatherForecastBody(
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 날씨·일출/일몰의 기준(현재 위치 / 지도 중심)을 맨 위에 밝힌다.
+        // 날씨·일출/일몰의 기준(기기의 실제 위치 / 지도에서 보는 곳)을 맨 위에 밝힌다.
         if (locationBasis != null) {
             item {
                 WeatherLocationBasisLabel(locationBasis)
@@ -205,11 +205,6 @@ private fun WeatherForecastBody(
                     sunsetTimes = data.sunsetTimes,
                     utcOffsetSeconds = data.utcOffsetSeconds,
                 )
-                // 일출·일몰을 어느 위치로 계산했는지 바로 아래에 작게 밝힌다(D-54). 지도 위 카드에는 두지 않는다.
-                // 일출·일몰을 아직 받지 못했으면("--:--") 계산하지 않았으므로 보이지 않는다.
-                if (locationBasis != null && (data.sunriseTimes.isNotEmpty() || data.sunrise != null)) {
-                    SunBasisNote(locationBasis)
-                }
             }
         }
 
@@ -414,21 +409,7 @@ fun WeatherSheetHeader(
     }
 }
 
-/** 일출·일몰 카드 아래 계산 기준 설명. */
-@Composable
-internal fun SunBasisNote(basis: WeatherLocationBasis, modifier: Modifier = Modifier) {
-    Text(
-        text = stringResource(basis.sunBasisRes),
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        color = IosSecondaryLabel,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-    )
-}
-
-/** "현재 위치 기준" / "지도 중심 기준" 표시. */
+/** 기준 라벨(D-119 4-3): "기준: 지도에서 보는 곳" / "기준: 기기의 실제 위치 · 지도를 옮겨도 바뀌지 않음". */
 @Composable
 internal fun WeatherLocationBasisLabel(basis: WeatherLocationBasis, modifier: Modifier = Modifier) {
     Row(

@@ -1,5 +1,8 @@
 package com.ScienceFiction.DronePassAndroid.feature.weather
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
@@ -95,6 +98,7 @@ fun WeatherOverlayCard(
     utcOffsetSeconds: Int? = null,
     /** 칸마다 바뀌는 값이라 이 카드 안에서만 읽는다. */
     timeMachineCards: () -> TimeMachineCardValues? = { null },
+    basis: WeatherLocationBasis? = null,
 ) {
     val timeMachine = timeMachineCards()
     val now = rememberSunEventNow(utcOffsetSeconds, sunriseTimes, sunsetTimes)
@@ -186,13 +190,28 @@ fun WeatherOverlayCard(
                     tint = SunEventColor,
                     modifier = Modifier.size(WeatherOverlayCardIconSize),
                 )
+                // 기준(D-119)은 카드에 그리지 않는다(D-132, 3.6.7 카드 모양 그대로). TalkBack 만 카드 끝에서 날씨 시트의
+                // 라벨 글자를 읽는다. 날씨 값이 없거나 오류가 있으면(basis == null) 읽지 않는다.
+                val timeDescription = weatherOverlayTimeDescription(
+                    timeText = sunText,
+                    basisLabel = basis?.let { stringResource(it.labelRes) },
+                )
                 Text(
                     text = sunText,
                     fontSize = WeatherOverlayCardTextSize,
                     fontWeight = FontWeight.Bold,
                     color = SunEventColor,
+                    modifier = if (timeDescription != null) {
+                        Modifier.semantics { contentDescription = timeDescription }
+                    } else {
+                        Modifier
+                    },
                 )
             }
         }
     }
 }
+
+/** 카드 마지막 글자의 TalkBack 설명: 남은 시간 뒤에 기준 라벨을 붙인다. 기준이 없으면 글자 그대로 읽는다. */
+internal fun weatherOverlayTimeDescription(timeText: String, basisLabel: String?): String? =
+    basisLabel?.let { "$timeText $it" }

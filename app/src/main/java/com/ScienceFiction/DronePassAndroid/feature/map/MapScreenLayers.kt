@@ -282,6 +282,7 @@ internal fun MapFloatingControls(
     val currentKp by kpViewModel.currentKp.collectAsStateWithLifecycle()
     val kpLevel by kpViewModel.kpLevel.collectAsStateWithLifecycle()
     val weatherData by weatherViewModel.weatherData.collectAsStateWithLifecycle()
+    val weatherBasis by weatherViewModel.locationBasis.collectAsStateWithLifecycle()
     val windowSize = currentWindowSizeDp()
     val isTabletLayout = windowSize.width >= MapTabletBreakpointDp.dp
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -313,19 +314,20 @@ internal fun MapFloatingControls(
                 ?: (MapCreateShapeFallbackLatitude to MapCreateShapeFallbackLongitude)
         }
     }
-    // 카드의 해는 날씨 카드와 같은 기준 위치, 슬라이더의 일출·일몰 선은 지도 중심(iOS 와 같음)
+    // 카드의 해는 날씨 카드와 같은 기준 위치(화면 날씨가 없으면 '--:--', 지도 중심으로 대신하지 않는다, D-149).
+    // 슬라이더의 일출·일몰 선은 지도 중심(iOS 와 같음, 기기 안에서만 계산)
     val cardSunBasis = rememberUpdatedState(remember(weatherData) { weatherViewModel.weatherBasisCoordinate() })
     val timeMachineCardsState = remember {
         derivedStateOf {
             timeMachineSelection.value?.let { selection ->
-                val basis = cardSunBasis.value ?: mapCenter()
+                val basis = cardSunBasis.value
                 timeMachineCardValues(
                     selection,
                     timeMachineWeather.value,
                     kpThreeHour.value,
                     kpLongTermDays.value,
-                    basis.first,
-                    basis.second,
+                    basis?.first,
+                    basis?.second,
                 )
             }
         }
@@ -407,6 +409,7 @@ internal fun MapFloatingControls(
             sunsetTimes = weatherData?.sunsetTimes.orEmpty(),
             weatherUtcOffsetSeconds = weatherData?.utcOffsetSeconds,
             timeMachineCards = timeMachineCards,
+            weatherBasis = weatherBasis,
             onWeatherClick = onShowWeather,
             isTabletLayout = isTabletLayout,
             naverMap = naverMap,

@@ -19,4 +19,13 @@ internal object LaunchPermissionSequence {
     fun markLocationRequestSettled() {
         _locationRequestSettled.value = true
     }
+
+    private val _notificationRequestSettled = MutableStateFlow(false)
+
+    /** 첫 실행 알림 권한 요청이 끝났거나 필요 없었는지. 시작 안내 창은 그 뒤에 띄운다(D-134). */
+    val notificationRequestSettled: StateFlow<Boolean> = _notificationRequestSettled.asStateFlow()
+
+    fun markNotificationRequestSettled() {
+        _notificationRequestSettled.value = true
+    }
 }

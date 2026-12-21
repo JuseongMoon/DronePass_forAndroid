@@ -31,24 +31,28 @@ data class TimeMachineCardValues(
 
 /**
  * 칸마다 부르는 조회(이분 탐색과 상수 시간 계산만). 자료 파싱은 [KpSeries]·[TimeMachineWeather] 를 만들 때 한 번만 한다.
- * @param sunLatitude 해 계산 기준 위치(날씨 카드와 같은 위치, 없으면 지도 중심).
+ * @param sunLatitude 해 계산 기준 위치(날씨 카드와 같은 위치). 없으면 null 이고 해 칸은 "--:--"(지도 중심으로 대신하지 않는다, D-149).
  */
 internal fun timeMachineCardValues(
     selection: TimeMachineSelection,
     weather: TimeMachineWeather?,
     kpThreeHour: KpSeries,
     kpLongTerm: KpSeries,
-    sunLatitude: Double,
-    sunLongitude: Double,
+    sunLatitude: Double?,
+    sunLongitude: Double?,
 ): TimeMachineCardValues {
     val t = selection.timeMillis
     val hour = weather?.let { w ->
         TimeMachineCardRules.bucket(w.starts, TimeMachineCardRules.HOUR_MILLIS, t)?.let { w.hours[it] }
     }
     val kp = TimeMachineCardRules.kp(t, kpThreeHour, kpLongTerm)
-    val today = TimeMachineSun.times(selection.dayStartMillis, sunLatitude, sunLongitude)
-    val next = TimeMachineSun.times(TimeMachineSlot.addDays(selection.dayStartMillis, 1), sunLatitude, sunLongitude)
-    val sun = TimeMachineCardRules.sunEvent(t, today.sunriseMillis, today.sunsetMillis, next.sunriseMillis)
+    val sun = if (sunLatitude != null && sunLongitude != null) {
+        val today = TimeMachineSun.times(selection.dayStartMillis, sunLatitude, sunLongitude)
+        val next = TimeMachineSun.times(TimeMachineSlot.addDays(selection.dayStartMillis, 1), sunLatitude, sunLongitude)
+        TimeMachineCardRules.sunEvent(t, today.sunriseMillis, today.sunsetMillis, next.sunriseMillis)
+    } else {
+        TimeMachineCardRules.sunEvent(t, null, null, null)
+    }
     return TimeMachineCardValues(
         condition = hour?.condition,
         precipitation = hour?.precipitation,

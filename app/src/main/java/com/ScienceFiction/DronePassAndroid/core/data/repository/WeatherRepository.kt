@@ -3,7 +3,9 @@ package com.ScienceFiction.DronePassAndroid.core.data.repository
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherKitDataSource
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherKitHour
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherKitResponse
+import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.WeatherRequestBlockedException
 import com.ScienceFiction.DronePassAndroid.core.data.remote.weather.weatherGridCoordinate
+import com.ScienceFiction.DronePassAndroid.core.location.WeatherRequestSource
 import com.ScienceFiction.DronePassAndroid.core.util.CRICalculator
 import com.ScienceFiction.DronePassAndroid.core.util.CurrentCriSmoother
 import com.ScienceFiction.DronePassAndroid.core.util.DroneCategory
@@ -65,6 +67,8 @@ class TimeMachineWeather(
 ) {
     val starts: LongArray = LongArray(hours.size) { hours[it].startMillis }
 }
+/** 날씨 요청을 어디에 쓰는지. 알림용 요청은 화면의 최근 응답과 CRI 평균에 섞지 않는다. */
+enum class WeatherRequestUse { SCREEN, ALARM }
 
 @Singleton
 class WeatherRepository @Inject constructor(
@@ -77,6 +81,7 @@ class WeatherRepository @Inject constructor(
     @Volatile private var lastLatitude: Double = Double.NaN
     @Volatile private var lastLongitude: Double = Double.NaN
     @Volatile private var lastCategory: DroneCategory = DroneCategory.IosDefault
+    @Volatile private var lastSource: WeatherRequestSource? = null
     @Volatile private var lastFetchedAtElapsed: Long = 0L
 
     private val timeMachineMutex = Mutex()
@@ -84,51 +89,85 @@ class WeatherRepository @Inject constructor(
     /** 타임머신 시간별 예보(없으면 null — 카드 날씨 칸은 '–'). */
     val timeMachineWeather: StateFlow<TimeMachineWeather?> = _timeMachineWeather.asStateFlow()
     @Volatile private var timeMachineKey: Triple<Double, Double, Long>? = null
+    /** [clearTimeMachineWeather] 마다 오른다. 그 전에 시작한 요청의 응답은 남기지 않는다. */
+    @Volatile private var timeMachineGeneration: Int = 0
 
+    /** 화면 기준의 종류가 바뀔 때마다 올린다. 이전 종류의 요청은 최근 응답과 CRI 평균을 바꾸지 못한다. */
+    @Volatile private var screenGeneration: Int = 0
+    private var lastResultGeneration: Int = -1
+    private var smootherGeneration: Int = -1
+    private var smootherSource: WeatherRequestSource? = null
+
+    /**
+     * @param source 좌표의 출처. 출처가 다른 최근 응답은 다시 쓰지 않는다.
+     * @param use 알림용([WeatherRequestUse.ALARM])이면 최근 응답을 쓰거나 남기지 않고 CRI 평균에도 넣지 않는다.
+     * @param beforeSend 외부 호출 바로 앞에서 다시 확인한다. false 면 보내지 않는다.
+     */
     suspend fun fetchWeather(
         latitude: Double,
         longitude: Double,
         category: DroneCategory = DroneCategory.IosDefault,
+        source: WeatherRequestSource? = null,
+        use: WeatherRequestUse = WeatherRequestUse.SCREEN,
+        beforeSend: suspend () -> Boolean = { true },
         nowMillis: () -> Long = System::currentTimeMillis,
-    ): Result<WeatherData> = requestMutex.withLock {
-        val now = nowMillis()
-        if (isDuplicateRequest(latitude, longitude, category, now)) {
-            lastResult?.let { return@withLock Result.success(it) }
+    ): Result<WeatherData> {
+        val generation = screenGeneration
+        return requestMutex.withLock {
+            val now = nowMillis()
+            val forScreen = use == WeatherRequestUse.SCREEN
+            if (forScreen && isDuplicateRequest(latitude, longitude, category, source, generation, now)) {
+                lastResult?.let { return@withLock Result.success(it) }
+            }
+            runCatching {
+                val zone = ZoneId.systemDefault()
+                val response = dataSource.fetch(latitude, longitude, zone.id, beforeSend)
+                mapWeatherKitResponse(
+                    response = response,
+                    category = category,
+                    nowMillis = now,
+                    zone = zone,
+                    // 샘플 시각은 이 요청을 넣는 순간의 시계(iOS CRISmoother 와 같음).
+                    smoothCurrentCri = { cri ->
+                        if (forScreen && generation == screenGeneration) smoothScreenCri(cri, now, source, generation) else cri
+                    },
+                )
+            }.onSuccess { data ->
+                if (!forScreen || generation != screenGeneration) return@onSuccess
+                lastResult = data
+                lastLatitude = latitude
+                lastLongitude = longitude
+                lastCategory = category
+                lastSource = source
+                lastResultGeneration = generation
+                lastFetchedAtElapsed = now
+            }
         }
-        runCatching {
-            val zone = ZoneId.systemDefault()
-            val response = dataSource.fetch(latitude, longitude, zone.id)
-            mapWeatherKitResponse(
-                response = response,
-                category = category,
-                nowMillis = now,
-                zone = zone,
-                // 샘플 시각은 이 요청을 넣는 순간의 시계(iOS CRISmoother 와 같음).
-                smoothCurrentCri = { cri -> currentCriSmoother.smooth(cri, now) },
-            )
-        }.onSuccess { data ->
-            lastResult = data
-            lastLatitude = latitude
-            lastLongitude = longitude
-            lastCategory = category
-            lastFetchedAtElapsed = now
+    }
+
+    private fun smoothScreenCri(cri: Double, now: Long, source: WeatherRequestSource?, generation: Int): Double {
+        if (smootherGeneration != generation || smootherSource != source) {
+            currentCriSmoother.reset()
+            smootherGeneration = generation
+            smootherSource = source
         }
+        return currentCriSmoother.smooth(cri, now)
     }
 
     private fun isDuplicateRequest(
         latitude: Double,
         longitude: Double,
         category: DroneCategory,
+        source: WeatherRequestSource?,
+        generation: Int,
         nowMillis: Long,
     ): Boolean = lastResult != null &&
+        lastResultGeneration == generation &&
+        source == lastSource &&
         category == lastCategory &&
         abs(latitude - lastLatitude) < WEATHERKIT_GRID_DEGREES &&
         abs(longitude - lastLongitude) < WEATHERKIT_GRID_DEGREES &&
         nowMillis - lastFetchedAtElapsed in 0 until DUPLICATE_REQUEST_WINDOW_MS
-
-    /** 마지막 날씨 요청 좌표(카드 기준 위치). 타임머신 예보의 격자가 바뀌었는지만 본다. 없으면 null. */
-    fun lastRequestedCoordinate(): Pair<Double, Double>? =
-        if (lastResult != null && lastLatitude.isFinite() && lastLongitude.isFinite()) lastLatitude to lastLongitude else null
 
     /** 이 좌표로 타임머신 예보를 다시 받아야 하는지: 처음이거나, 격자가 바뀌었거나, 1시간이 지났을 때. */
     fun needsTimeMachineWeather(latitude: Double, longitude: Double, nowMillis: Long): Boolean {
@@ -145,23 +184,47 @@ class WeatherRepository @Inject constructor(
     suspend fun fetchTimeMachineWeather(
         latitude: Double,
         longitude: Double,
+        beforeSend: suspend () -> Boolean = { true },
         nowMillis: () -> Long = System::currentTimeMillis,
     ): Result<TimeMachineWeather?> = timeMachineMutex.withLock {
+        val generation = timeMachineGeneration
         val now = nowMillis()
         if (!needsTimeMachineWeather(latitude, longitude, now)) return@withLock Result.success(_timeMachineWeather.value)
         val gridLatitude = weatherGridCoordinate(latitude)
         val gridLongitude = weatherGridCoordinate(longitude)
         timeMachineKey = Triple(gridLatitude, gridLongitude, now)
         runCatching {
-            val response = dataSource.fetchTimeMachine(latitude, longitude, ZoneId.systemDefault().id)
+            val response = dataSource.fetchTimeMachine(latitude, longitude, ZoneId.systemDefault().id, beforeSend)
             // 240시간을 바꾸는 일은 메인 스레드 밖에서 한다(패널을 열 때 슬라이더와 겹친다)
             val hours = withContext(Dispatchers.Default) { mapTimeMachineHours(response) }
             TimeMachineWeather(
                 gridLatitude = gridLatitude,
                 gridLongitude = gridLongitude,
                 hours = hours,
-            ).also { _timeMachineWeather.value = it }
+            ).also { if (generation == timeMachineGeneration) _timeMachineWeather.value = it }
+        }.onFailure {
+            // 보내지 않았으면(동의·권한이 없어 막힘) 1시간 기다리지 않고 기준이 다시 서면 바로 묻는다
+            if (it is WeatherRequestBlockedException && generation == timeMachineGeneration) timeMachineKey = null
         }
+    }
+
+    /**
+     * 타임머신 예보와 그 캐시를 버린다. 화면 날씨 기준의 종류가 바뀌거나(철회·권한 끔 포함) 기준이 없어질 때 부른다.
+     * 진행 중이던 요청의 응답도 남지 않는다.
+     */
+    fun clearTimeMachineWeather() {
+        timeMachineGeneration += 1
+        timeMachineKey = null
+        _timeMachineWeather.value = null
+    }
+
+    /**
+     * 화면 날씨 기준의 종류(내 위치 / 지도 중심 / 없음)가 바뀌었다. 이전 종류의 최근 응답과 CRI 평균을 쓰지 않고,
+     * 진행 중이던 요청도 이 값들을 다시 채우지 못하게 한다.
+     */
+    fun resetScreenState() {
+        screenGeneration += 1
+        lastFetchedAtElapsed = 0L
     }
 
     /** 수동 새로고침·카테고리 변경: 중복 요청 창을 비워 서버에 다시 묻는다. */

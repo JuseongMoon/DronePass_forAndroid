@@ -1,4 +1,6 @@
 package com.ScienceFiction.DronePassAndroid.feature.settings
+import com.ScienceFiction.DronePassAndroid.core.location.hasLocationPermission
+import com.ScienceFiction.DronePassAndroid.subscription.RemoteFeatureFlags
 import com.ScienceFiction.DronePassAndroid.subscription.restoreResultMessageRes
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import com.ScienceFiction.DronePassAndroid.subscription.EntitlementState
@@ -64,6 +67,7 @@ import com.ScienceFiction.DronePassAndroid.feature.profile.ProfileScreen
 import com.ScienceFiction.DronePassAndroid.feature.kp.KpSheetHeader
 import com.ScienceFiction.DronePassAndroid.feature.kp.KpViewModel
 import com.ScienceFiction.DronePassAndroid.core.location.LocationPurpose
+import com.ScienceFiction.DronePassAndroid.ui.component.BulletLines
 import com.ScienceFiction.DronePassAndroid.feature.legal.BusinessInfoScreen
 import com.ScienceFiction.DronePassAndroid.feature.legal.LocationConsentSettingsViewModel
 import com.ScienceFiction.DronePassAndroid.feature.legal.LocationUsageHistoryScreen
@@ -224,10 +228,30 @@ private fun SettingsMainContent(
     val locationConsentViewModel: LocationConsentSettingsViewModel = hiltViewModel()
     val currentLocationConsent by locationConsentViewModel.currentLocationAllowed.collectAsStateWithLifecycle()
     val weatherAndSunConsent by locationConsentViewModel.weatherAndSunAllowed.collectAsStateWithLifecycle()
+    // OS 위치 권한. 설정 앱에서 바꾸고 돌아올 수 있어 화면이 다시 보일 때마다 확인한다(알림 기준 표시용).
+    val settingsContext = LocalContext.current
+    val settingsLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var locationPermissionGranted by remember { mutableStateOf(hasLocationPermission(settingsContext)) }
+    DisposableEffect(settingsLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                locationPermissionGranted = hasLocationPermission(settingsContext)
+            }
+        }
+        settingsLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { settingsLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(locationPermissionGranted) { locationConsentViewModel.onLocationPermissionChecked(locationPermissionGranted) }
+    val savedAlarmCenter by locationConsentViewModel.savedAlarmCenter.collectAsStateWithLifecycle()
+    // 원격 스위치(features.p2ScreenMapBasis.enabled) 한 값으로 A본·B본을 고른다(D-119 4-2).
+    val p2ScreenMapBasisEnabled by RemoteFeatureFlags.p2ScreenMapBasisEnabled.collectAsStateWithLifecycle()
+    val locationCopy = locationCopyFor(p2ScreenMapBasisEnabled)
+    val sunAlarmBasisLabel = sunAlarmBasisLabelFor(weatherAndSunConsent, locationPermissionGranted, savedAlarmCenter)
     val locationUsageRecords by locationConsentViewModel.usageRecords.collectAsStateWithLifecycle()
     val locationInstallId by locationConsentViewModel.installId.collectAsStateWithLifecycle()
     var locationPurposeToWithdraw by remember { mutableStateOf<LocationPurpose?>(null) }
     var showLocationUsageHistory by remember { mutableStateOf(false) }
+    var showLocationSettings by remember { mutableStateOf(false) }
     var showBusinessInfo by remember { mutableStateOf(false) }
     var showSubscriptionManage by remember { mutableStateOf(false) }
 
@@ -396,7 +420,14 @@ private fun SettingsMainContent(
             }
 
             // ===== 4. 알림 =====
-            InsetGroupedSection(header = stringResource(R.string.settings_section_notifications)) {
+            // 3.6.7: 기준이 바뀌거나 업데이트한 뒤에는 새로 예약될 때까지 일출·일몰 알림이 빠질 수 있다.
+            // 일출·일몰 알림이 하나라도 켜져 있으면 공통 문장을 늘 보이고, 저장된 중심이 없으면 그 앞 문장을 더한다(D-119 4-4 B).
+            val sunAlarmNotice = sunAlarmNoticeRes(sunriseAlarmEnabled || sunsetAlarmEnabled, sunAlarmBasisLabel)
+                .map { stringResource(it) }
+            InsetGroupedSection(
+                header = stringResource(R.string.settings_section_notifications),
+                footer = sunAlarmNotice.takeIf { it.isNotEmpty() }?.joinToString(" "),
+            ) {
                     // POST_NOTIFICATIONS (Android 13+) + SCHEDULE_EXACT_ALARM (Android 12+)
                     // 권한이 없을 때만 섹션 첫 행에 안내를 표시한다.
                     NotificationPermissionRequest()
@@ -420,6 +451,9 @@ private fun SettingsMainContent(
                         checked = sunsetAlarmEnabled,
                         onCheckedChange = { settingsViewModel.toggleSunsetAlarm(it) },
                     )
+                    // 일출·일몰 알림의 기준(D-119 4-3 라벨): P2 동의와 권한이 있으면 기기의 실제 위치,
+                    // 아니면 마지막으로 지도를 옮긴 곳(저장된 곳이 없으면 예약되지 않음). 알림 복구 담당과 같은 규칙으로 고른다.
+                    sunAlarmBasisLabel?.let { SubscriptionCaptionRow(stringResource(it.labelRes)) }
             }
 
             // ===== 5. 지도 표시 =====
@@ -453,46 +487,19 @@ private fun SettingsMainContent(
                 )
             }
 
-            // ===== 6. 위치정보 (위치정보법 제19조·제24조: 선택 동의, 언제든 철회, 이용 기록 열람) =====
-            InsetGroupedSection(header = stringResource(R.string.settings_section_location)) {
-                // 목적별 동의(사양 v2 A-2). 켜기는 동의 화면에서만 저장하고, 끄기는 확인을 받은 뒤 그 목적만 철회한다.
-                InsetGroupedToggleRow(
-                    title = stringResource(R.string.location_consent_item_map),
-                    checked = currentLocationConsent,
-                    onCheckedChange = { turnOn ->
-                        if (turnOn) {
-                            locationConsentViewModel.requestConsent()
-                        } else {
-                            locationPurposeToWithdraw = LocationPurpose.CURRENT_LOCATION
-                        }
-                    },
-                )
-                InsetGroupedDivider()
-                InsetGroupedToggleRow(
-                    title = stringResource(R.string.location_consent_item_weather),
-                    checked = weatherAndSunConsent,
-                    onCheckedChange = { turnOn ->
-                        if (turnOn) {
-                            locationConsentViewModel.requestConsent()
-                        } else {
-                            locationPurposeToWithdraw = LocationPurpose.WEATHER_AND_SUN
-                        }
-                    },
-                )
-                InsetGroupedDivider()
+            // ===== 6. 개인정보: 위치정보 (위치정보법 제19조·제24조: 선택 동의, 언제든 철회, 이용 기록 열람) =====
+            // D-130: 스위치와 개조식 설명은 한 단계 안쪽 화면에 둔다. D-135: '지도 표시' 다음, '앱' 앞의 개인정보 묶음.
+            InsetGroupedSection(header = stringResource(R.string.settings_section_privacy)) {
+                // 켜진 개수만 중립으로 보인다. 경고 색·배지·'필요'·'권장'은 쓰지 않는다(regulatory, D-130 v2).
                 InsetGroupedRow(
-                    title = stringResource(R.string.settings_location_history),
-                    onClick = {
-                        locationConsentViewModel.loadInstallId()
-                        showLocationUsageHistory = true
-                    },
-                )
-                SubscriptionCaptionRow(stringResource(R.string.settings_location_os_hint))
-                InsetGroupedDivider()
-                InsetGroupedRow(
-                    title = stringResource(R.string.settings_location_open_settings),
-                    titleColor = MaterialTheme.colorScheme.primary,
-                    onClick = { openAppDetailsSettings(context) },
+                    title = stringResource(R.string.settings_section_location),
+                    value = stringResource(
+                        R.string.settings_location_summary,
+                        locationConsentOnCount(currentLocationConsent, weatherAndSunConsent),
+                        LocationConsentToggleCount,
+                    ),
+                    showChevron = true,
+                    onClick = { showLocationSettings = true },
                 )
             }
 
@@ -783,14 +790,14 @@ private fun SettingsMainContent(
     locationPurposeToWithdraw?.let { purpose ->
         AlertDialog(
             onDismissRequest = { locationPurposeToWithdraw = null },
+            title = { Text(stringResource(locationWithdrawCopyFor(purpose, locationCopy).title)) },
             text = {
-                Text(
-                    stringResource(
-                        when (purpose) {
-                            LocationPurpose.CURRENT_LOCATION -> R.string.settings_location_withdraw_message_map
-                            LocationPurpose.WEATHER_AND_SUN -> R.string.settings_location_withdraw_message_weather
-                        },
-                    ),
+                BulletLines(
+                    lines = stringArrayResource(locationWithdrawCopyFor(purpose, locationCopy).lines).toList(),
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineSpacing = 6.dp,
                 )
             },
             confirmButton = {
@@ -812,6 +819,34 @@ private fun SettingsMainContent(
                 }
             },
         )
+    }
+
+    if (showLocationSettings) {
+        DronePassModalBottomSheet(
+            onDismissRequest = { showLocationSettings = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = IosSystemGroupedBackground,
+            dragHandle = null,
+        ) {
+            LocationSettingsScreen(
+                copy = locationCopy,
+                currentLocationAllowed = currentLocationConsent,
+                weatherAndSunAllowed = weatherAndSunConsent,
+                onToggle = { purpose, turnOn ->
+                    if (turnOn) {
+                        locationConsentViewModel.requestConsent()
+                    } else {
+                        locationPurposeToWithdraw = purpose
+                    }
+                },
+                onOpenUsageHistory = {
+                    locationConsentViewModel.loadInstallId()
+                    showLocationUsageHistory = true
+                },
+                onOpenDeviceSettings = { openAppDetailsSettings(context) },
+                onClose = { showLocationSettings = false },
+            )
+        }
     }
 
     if (showLocationUsageHistory) {
