@@ -17,17 +17,12 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -60,8 +55,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,16 +64,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -89,12 +80,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import com.ScienceFiction.DronePassAndroid.BuildConfig
 import com.ScienceFiction.DronePassAndroid.R
 import com.ScienceFiction.DronePassAndroid.domain.model.DroneModel
 import com.ScienceFiction.DronePassAndroid.domain.model.ShapeModel
 import com.ScienceFiction.DronePassAndroid.domain.model.TagModel
-import com.ScienceFiction.DronePassAndroid.subscription.RemoteFeatureFlags
 import com.ScienceFiction.DronePassAndroid.ui.component.DronePassModalBottomSheet
 import com.ScienceFiction.DronePassAndroid.ui.component.InsetGroupedDivider
 import com.ScienceFiction.DronePassAndroid.ui.component.InsetGroupedSection
@@ -148,16 +137,9 @@ internal fun ShapeSharePreviewSheet(
     val content = remember(shape, drone, tag, options) { buildShapeShareCardContent(shape, drone, tag, options) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
-    val mapController = remember { ShapeShareMapController() }
     val cardLayer = rememberGraphicsLayer()
-    var mapStyle by remember { mutableStateOf(ShapeShareMapStyle.BASIC) }
     var isRendering by remember { mutableStateOf(false) }
-    // 지도 카드인지는 화면을 열 때 한 번 정한다. 미리보기와 저장·복사·공유 이미지가 늘 같아야 한다(D-71)
-    val showsMap = remember {
-        effectiveShareCardMapEnabled(RemoteFeatureFlags.shareCardMapEnabled.value, BuildConfig.SHARE_CARD_MAP_FORCE)
-    }
-    val isReady = !showsMap || mapController.isReady
-    // 지도 없는 카드의 회전(시계 방향 도, 0 = 북쪽 위)과 배율(칸에 맞춘 크기 = 1). 이 화면 안에서만 쓰고 저장하지 않는다
+    // 카드 도식의 회전(시계 방향 도, 0 = 북쪽 위)과 배율(칸에 맞춘 크기 = 1). 이 화면 안에서만 쓰고 저장하지 않는다
     var schematicDegrees by remember { mutableDoubleStateOf(0.0) }
     var schematicZoom by remember { mutableDoubleStateOf(1.0) }
     var schematicAnimation by remember { mutableStateOf<Job?>(null) }
@@ -185,22 +167,10 @@ internal fun ShapeSharePreviewSheet(
     val storageDeniedMessage = stringResource(R.string.shape_share_save_permission_denied)
 
     fun export(action: ShapeShareExport) {
-        if (isRendering || !isReady) return
+        if (isRendering) return
         isRendering = true
         pendingExport = action
-        if (!showsMap) {
-            renderJob = ShapeShareRenderJob(mapSnapshot = null, schematicDegrees = schematicDegrees, schematicZoom = schematicZoom)
-            return
-        }
-        coroutineScope.launch {
-            val snapshot = mapController.snapshot()
-            if (snapshot == null) {
-                isRendering = false
-                showError = true
-            } else {
-                renderJob = ShapeShareRenderJob(mapSnapshot = snapshot)
-            }
-        }
+        renderJob = ShapeShareRenderJob(schematicDegrees = schematicDegrees, schematicZoom = schematicZoom)
     }
 
     // Android 9(API 28)만 공용 사진 폴더에 쓰려면 저장공간 권한이 필요하다. 10 이상은 MediaStore 로 권한 없이 저장한다.
@@ -309,66 +279,37 @@ internal fun ShapeSharePreviewSheet(
                                 spotColor = Color.Black.copy(alpha = 0.12f),
                             ),
                         ) {
-                            if (!showsMap) {
-                                ShapeShareSchematic(
-                                    shape = shape,
-                                    colorHex = content.shapeColorHex,
-                                    rotationDegrees = schematicDegrees,
-                                    zoom = schematicZoom,
-                                    onTransform = { rotationDelta, zoomFactor ->
-                                        schematicAnimation?.cancel()
-                                        schematicDegrees += rotationDelta
-                                        schematicZoom = ShapeShareSchematicLayout.clampedZoom(schematicZoom * zoomFactor)
-                                    },
-                                    // 손을 떼면 북쪽에서 5° 안은 북쪽 위로, 1배에서 ±5% 안은 1배로 맞춘다
-                                    onTransformEnd = {
-                                        animateSchematic(
-                                            ShapeShareSchematicLayout.settledDegrees(schematicDegrees),
-                                            ShapeShareSchematicLayout.settledZoom(schematicZoom),
-                                            durationMillis = 150,
-                                        )
-                                    },
-                                    // 나침반은 회전만 되돌린다
-                                    onNorthUp = {
-                                        animateSchematic(
-                                            ShapeShareSchematicLayout.northUpDegrees(schematicDegrees),
-                                            schematicZoom,
-                                            durationMillis = 250,
-                                        )
-                                    },
-                                )
-                            } else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                ShapeShareMap(
-                                    shape = shape,
-                                    colorHex = content.shapeColorHex,
-                                    style = mapStyle,
-                                    controller = mapController,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                if (!mapController.isReady) {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
-                                }
-                            }
+                            ShapeShareSchematic(
+                                shape = shape,
+                                colorHex = content.shapeColorHex,
+                                rotationDegrees = schematicDegrees,
+                                zoom = schematicZoom,
+                                onTransform = { rotationDelta, zoomFactor ->
+                                    schematicAnimation?.cancel()
+                                    schematicDegrees += rotationDelta
+                                    schematicZoom = ShapeShareSchematicLayout.clampedZoom(schematicZoom * zoomFactor)
+                                },
+                                // 손을 떼면 북쪽에서 5° 안은 북쪽 위로, 1배에서 ±5% 안은 1배로 맞춘다
+                                onTransformEnd = {
+                                    animateSchematic(
+                                        ShapeShareSchematicLayout.settledDegrees(schematicDegrees),
+                                        ShapeShareSchematicLayout.settledZoom(schematicZoom),
+                                        durationMillis = 150,
+                                    )
+                                },
+                                // 나침반은 회전만 되돌린다
+                                onNorthUp = {
+                                    animateSchematic(
+                                        ShapeShareSchematicLayout.northUpDegrees(schematicDegrees),
+                                        schematicZoom,
+                                        durationMillis = 250,
+                                    )
+                                },
+                            )
                         }
                     }
 
-                    // 지도 없는 카드는 위치 조정 안내와 지도 유형 선택을 두지 않는다
-                    if (showsMap) Text(
-                        text = stringResource(R.string.shape_share_hint),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-
-                    if (showsMap) ShapeShareMapStylePicker(
-                        selected = mapStyle,
-                        onSelect = { mapStyle = it },
-                        modifier = Modifier.width(ShapeShareCardWidth),
-                    )
-
                     ShapeShareActionButton(
-                        isReady = isReady,
                         isRendering = isRendering && pendingExport == ShapeShareExport.SHARE,
                         enabled = !isRendering,
                         onClick = { export(ShapeShareExport.SHARE) },
@@ -383,7 +324,7 @@ internal fun ShapeSharePreviewSheet(
                             text = stringResource(R.string.shape_share_save),
                             icon = { Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             isBusy = isRendering && pendingExport == ShapeShareExport.SAVE,
-                            enabled = isReady && !isRendering,
+                            enabled = !isRendering,
                             onClick = ::saveToGallery,
                             modifier = Modifier.weight(1f),
                         )
@@ -391,7 +332,7 @@ internal fun ShapeSharePreviewSheet(
                             text = stringResource(R.string.shape_share_copy),
                             icon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             isBusy = isRendering && pendingExport == ShapeShareExport.COPY,
-                            enabled = isReady && !isRendering,
+                            enabled = !isRendering,
                             onClick = { export(ShapeShareExport.COPY) },
                             modifier = Modifier.weight(1f),
                         )
@@ -411,7 +352,6 @@ internal fun ShapeSharePreviewSheet(
             options = options,
             hasDrone = drone != null,
             hasTag = tag != null,
-            showsMap = showsMap,
             onChange = { updated ->
                 options = updated
                 preferences.edit().putString(ShapeShareCardOptions.STORAGE_KEY, updated.toJson()).apply()
@@ -477,7 +417,6 @@ private fun ShapeShareOptionsSheet(
     options: ShapeShareCardOptions,
     hasDrone: Boolean,
     hasTag: Boolean,
-    showsMap: Boolean,
     onChange: (ShapeShareCardOptions) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -553,9 +492,7 @@ private fun ShapeShareOptionsSheet(
             }
             InsetGroupedSection(
                 header = stringResource(R.string.shape_share_options_section_details),
-                footer = stringResource(
-                    if (showsMap) R.string.shape_share_options_footer else R.string.shape_share_options_footer_no_map,
-                ),
+                footer = stringResource(R.string.shape_share_options_footer_no_map),
             ) {
                 InsetGroupedToggleRow(
                     title = stringResource(R.string.shape_share_options_period),
@@ -581,57 +518,8 @@ private fun ShapeShareOptionsSheet(
     }
 }
 
-/** iOS segmented Picker 모양: 회색 트랙 위에 고른 항목만 흰 칸 */
-@Composable
-private fun ShapeShareMapStylePicker(
-    selected: ShapeShareMapStyle,
-    onSelect: (ShapeShareMapStyle) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(ShapeShareSegmentTrack)
-            .padding(2.dp),
-    ) {
-        ShapeShareMapStyle.entries.forEach { style ->
-            val isSelected = style == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .then(
-                        if (isSelected) {
-                            Modifier
-                                .shadow(1.dp, RoundedCornerShape(7.dp))
-                                .background(Color.White, RoundedCornerShape(7.dp))
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { onSelect(style) },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(style.titleRes),
-                    fontSize = 13.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = Color.Black,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun ShapeShareActionButton(
-    isReady: Boolean,
     isRendering: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -639,12 +527,12 @@ private fun ShapeShareActionButton(
 ) {
     Button(
         onClick = onClick,
-        enabled = isReady && enabled,
+        enabled = enabled,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF007AFF)),
         modifier = modifier.heightIn(min = 44.dp),
     ) {
-        if (isRendering || !isReady) {
+        if (isRendering) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
                 strokeWidth = 2.dp,
@@ -655,7 +543,7 @@ private fun ShapeShareActionButton(
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = stringResource(if (isReady) R.string.shape_share_action else R.string.shape_share_loading),
+            text = stringResource(R.string.shape_share_action),
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -704,7 +592,6 @@ private fun ShapeShareCardRenderer(
     job: ShapeShareRenderJob,
     layer: GraphicsLayer,
 ) {
-    val mapImage = remember(job) { job.mapSnapshot?.asImageBitmap() }
     Box(
         modifier = Modifier
             .size(0.dp)
@@ -717,20 +604,12 @@ private fun ShapeShareCardRenderer(
                     layer.record { this@drawWithContent.drawContent() }
                 },
             ) {
-                if (mapImage == null) {
-                    // 미리보기와 같은 함수·같은 각도·같은 배율
-                    ShapeShareSchematic(
-                        shape = shape,
-                        colorHex = content.shapeColorHex,
-                        rotationDegrees = job.schematicDegrees,
-                        zoom = job.schematicZoom,
-                    )
-                } else Image(
-                    bitmap = mapImage,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize(),
+                // 미리보기와 같은 함수·같은 각도·같은 배율
+                ShapeShareSchematic(
+                    shape = shape,
+                    colorHex = content.shapeColorHex,
+                    rotationDegrees = job.schematicDegrees,
+                    zoom = job.schematicZoom,
                 )
             }
         }
@@ -738,13 +617,12 @@ private fun ShapeShareCardRenderer(
 }
 
 /**
- * 내보낼 카드 한 장. 지도 없는 카드는 [mapSnapshot] 이 null 이고 누른 순간의 회전·배율로 그린다.
+ * 내보낼 카드 한 장. 누른 순간의 도식 회전·배율로 그린다.
  * 같은 값이라도 요청마다 새 객체라 효과가 다시 돈다.
  */
 private class ShapeShareRenderJob(
-    val mapSnapshot: Bitmap?,
-    val schematicDegrees: Double = 0.0,
-    val schematicZoom: Double = 1.0,
+    val schematicDegrees: Double,
+    val schematicZoom: Double,
 )
 
 /**

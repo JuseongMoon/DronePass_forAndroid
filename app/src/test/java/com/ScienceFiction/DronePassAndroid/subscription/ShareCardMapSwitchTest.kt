@@ -1,6 +1,5 @@
 package com.ScienceFiction.DronePassAndroid.subscription
 
-import com.ScienceFiction.DronePassAndroid.feature.shape.effectiveShareCardMapEnabled
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,13 +57,5 @@ class ShareCardMapSwitchTest {
         assertFalse(RemoteFeatureFlags.shareCardMapEnabled.value)
         // 다른 플래그는 그대로 둔다
         assertTrue(RemoteFeatureFlags.locationAuditUploadEnabled.value)
-    }
-
-    @Test fun `개발 빌드 강제 값이 원격 값보다 앞선다`() {
-        assertTrue(effectiveShareCardMapEnabled(remoteFetchedEnabled = false, debugForce = "on"))
-        assertFalse(effectiveShareCardMapEnabled(remoteFetchedEnabled = true, debugForce = "off"))
-        assertTrue(effectiveShareCardMapEnabled(remoteFetchedEnabled = true, debugForce = ""))
-        assertFalse(effectiveShareCardMapEnabled(remoteFetchedEnabled = false, debugForce = ""))
-        assertFalse(effectiveShareCardMapEnabled(remoteFetchedEnabled = false, debugForce = "yes"))
     }
 }
